@@ -49,6 +49,26 @@ def test_mantenimientos_se_unen_y_recortan_por_anio():
     assert out[2030] == [("AGU01", datetime(2030, 11, 1), datetime(2030, 12, 31), 61)]
 
 
+def test_mantenimientos_contiguos_se_unen():
+    # Como el informe nov25: ERI32 16/04–30/04 y 01/05–01/06 es un solo mantenimiento de 47 días.
+    filas = [["Unidad", "Inicio", "Fin", "Días"],
+             ["ERI32", "16/04/2026", "30/04/2026", "15"],
+             ["ERI32", "01/05/2026", "01/06/2026", "32"],
+             ["ERI32", "03/06/2026", "05/06/2026", "3"]]      # con un día de por medio: aparte
+    out = anexos.mantenimientos_por_anio(filas, 2026, 2026)
+    assert [t[3] for t in out[2026]] == [47, 3]
+
+
+def test_unidades_que_excel_convirtio_en_fecha():
+    filas = [["Unidad", "Inicio", "Fin", "Días"],
+             ["jun-01", "10/05/2027", "14/05/2027", "5"],
+             ["Jun-02", "10/05/2027", "14/05/2027", "5"],
+             ["GCH01", "10/05/2027", "14/05/2027", "5"]]
+    corregidas = anexos.reparar_unidades(filas)
+    assert [f[0] for f in filas[1:]] == ["JUN01", "JUN02", "GCH01"]
+    assert corregidas == {"jun-01": "JUN01", "Jun-02": "JUN02"}
+
+
 def test_unidad_normalizada():
     assert anexos._norm_unidad("GCH01") == anexos._norm_unidad("GCH1") == "GCH1"
     assert anexos._norm_unidad("CCERI51") == "CCERI51"
@@ -113,7 +133,8 @@ def test_6c_avisa_columna_sin_bloque(estudio):
 
 
 def test_5a_mismos_mantenimientos_por_anio(estudio):
-    got, exp, _ = _generar(estudio, 5)
+    got, exp, avisos = _generar(estudio, 5)
+    assert any("jun-01 → JUN01" in a for a in avisos)  # el CSV real vino con la unidad convertida en fecha
 
     def items(ws):
         out, anio = {}, None
@@ -124,12 +145,10 @@ def test_5a_mismos_mantenimientos_por_anio(estudio):
                     out.setdefault(anio, set()).add((r[b], r[b + 1], r[b + 2], r[b + 3]))
         return out
 
-    # En el informe la GP renombró a mano estas unidades del CSV (pendiente de confirmar).
-    renombre = {"ERI01": "ERI11", "ERI02": "ERI12", "ERI03": "ERI21", "ERI04": "ERI22", "WAR05": "WAR51"}
     g, x = items(got["ANEXO5A"]), items(exp["ANEXO5A"])
     assert set(g) == set(x) == {2026, 2027, 2028, 2029, 2030}
     for a in g:
-        assert {(renombre.get(u, u), *rest) for u, *rest in g[a]} == x[a], a
+        assert g[a] == x[a], a
 
 
 def test_6g_valores_por_unidad(estudio):

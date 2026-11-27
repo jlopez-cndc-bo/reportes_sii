@@ -9,7 +9,7 @@ import io
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import openpyxl
@@ -194,7 +194,7 @@ def mantenimientos_por_anio(filas: list[list[str]], desde: int, hasta: int) -> d
         ts.sort()
         actual = ts[0]
         for t in ts[1:]:
-            if t[0] <= actual[1]:
+            if t[0] <= actual[1] + timedelta(days=1):  # superpuestos o contiguos (ERI32, nov25)
                 actual[1] = max(actual[1], t[1])
             else:
                 unidos.append((u, *actual))
@@ -295,8 +295,27 @@ def _anexo5b4(ws, ctx: Contexto, filas) -> None:
         ctx.avisos.append("5B4: unidades del CSV sin columna en la hoja: " + ", ".join(sin_columna))
 
 
+# Excel guarda JUN01 como fecha y el CSV queda con «jun-01» (pasó con nov26, confirmado por la GP).
+_EXCEL_FECHA = re.compile(r"^(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic|jan|apr|aug|dec)-(\d{1,2})$",
+                          re.IGNORECASE)
+
+
+def reparar_unidades(filas: list[list[str]]) -> dict[str, str]:
+    """Devuelve las unidades del CSV que Excel convirtió en fecha («jun-01» → JUN01), ya corregidas."""
+    corregidas = {}
+    for f in filas[1:]:
+        m = _EXCEL_FECHA.match(f[0].strip()) if f else None
+        if m:
+            corregidas[f[0]] = f[0] = f"{m.group(1).upper()}{int(m.group(2)):02d}"
+    return corregidas
+
+
 def _anexo5(wb, ctx: Contexto) -> None:
-    _anexo5a(wb["ANEXO5A"], ctx, libro.leer_csv(ctx.archivo(0)))
+    filas = libro.leer_csv(ctx.archivo(0))
+    if corregidas := reparar_unidades(filas):
+        ctx.avisos.append("5A: Excel había convertido unidades en fecha; se corrigieron: "
+                          + ", ".join(f"{k} → {v}" for k, v in corregidas.items()))
+    _anexo5a(wb["ANEXO5A"], ctx, filas)
     _anexo5b4(wb["ANEXO5B4"], ctx, libro.leer_csv(ctx.archivo(1)))
 
 
