@@ -130,6 +130,19 @@ def test_disponibilidad_pondera_por_potencia_efectiva(monkeypatch):
     assert "1 estado(s) de ciclo combinado" in p["nota"]
 
 
+def test_energia_forzada_y_horas_con_gas(monkeypatch):
+    d = datetime(2026, 11, 10)
+    ev = [{"cod": "GCH11", "tipo": F.FORZADA, "ini": d, "fin": d.replace(hour=12), "causa": "", "gas": 1},
+          {"cod": "GCH11", "tipo": F.PROGRAMADA, "ini": d.replace(hour=6), "fin": d.replace(hour=18),
+           "causa": "", "gas": 0},
+          {"cod": "ERI31", "tipo": F.FORZADA, "ini": d, "fin": d.replace(hour=2), "causa": "", "gas": 0}]
+    monkeypatch.setattr(F, "_eventos", lambda *a: ev)
+    r = Rango(d, d.replace(day=11), "")
+    esperado = efectiva("GCH11", d.date()) * 12  # ERI31 es estado de ciclo combinado: no entra
+    assert F.op_energia(r, NOW, tipo=F.FORZADA)["valor"] == pytest.approx(esperado)
+    assert F.op_horas_gas(r, NOW)["valor"] == pytest.approx(12)
+
+
 def test_disponibilidad_sin_excel_usa_la_aproximacion_y_avisa(monkeypatch):
     d = datetime(2019, 3, 10)
     monkeypatch.setattr(F, "_eventos", lambda *a: [

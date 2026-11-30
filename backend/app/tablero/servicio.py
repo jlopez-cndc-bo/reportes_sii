@@ -4,6 +4,7 @@ Caché en memoria por (métrica, rango): los meses ya pasados se guardan 12 h y 
 min. shortcut: caché en memoria del proceso (se pierde al reiniciar; el arranque la precalienta);
 pasar a caché en archivos + timer si las consultas dejan de responder en < 1 s.
 """
+import json
 import logging
 import threading
 import time
@@ -43,7 +44,7 @@ def _calcular(ind: Indicador, r: Rango, now: datetime) -> dict[str, Any]:
     params = dict(ind.parametros)
     if ind.metrica in F.CON_AHORA:
         params["ahora"] = now
-    clave = (ind.metrica, tuple(sorted(ind.parametros.items())), r.desde, r.hasta)
+    clave = (ind.metrica, json.dumps(ind.parametros, sort_keys=True), r.desde, r.hasta)
     return _cacheado(clave, _ttl(r, now), lambda: fn(r, **params))
 
 
@@ -108,11 +109,13 @@ def inicio(periodo: str | None) -> dict[str, Any]:
     monitores = []
     for m in cfg.inicio.monitores:
         d = dominios[m.dominio_id]
-        monitores.append({
-            "dominio": d.id, "nombre": d.nombre, "modulo": d.modulo,
-            "principal": _tarjeta(cfg.indicador(m.principal), p, cfg, now),
-            "secundarios": [_tarjeta(cfg.indicador(k), p, cfg, now) for k in m.secundarios],
-        })
+        principal = _tarjeta(cfg.indicador(m.principal), p, cfg, now)
+        secundarios = [_tarjeta(cfg.indicador(k), p, cfg, now) for k in m.secundarios]
+        for t in secundarios:  # la misma nota que la principal (p. ej. ciclos combinados) no se repite
+            if t["nota"] and t["nota"] == principal["nota"]:
+                t["nota"] = None
+        monitores.append({"dominio": d.id, "nombre": d.nombre, "modulo": d.modulo,
+                          "principal": principal, "secundarios": secundarios})
     return {
         "periodo": {"id": p.id, "etiqueta": p.rango.etiqueta, "en_curso": p.en_curso,
                     "desde": p.rango.desde.isoformat(), "hasta": p.rango.hasta.isoformat()},

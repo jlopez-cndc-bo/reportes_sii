@@ -106,6 +106,47 @@ def smec_demanda_energia(r: Rango) -> dict[str, Any]:
     return _punto(float(f["e"]) / 1e6, f["ultimo"].date(), cal, nota, kwh=float(f["e"]))  # kWh → GWh
 
 
+def smec_perdidas(r: Rango) -> dict[str, Any]:
+    """SIN-03: (inyección − retiro) / inyección, en %. Pérdidas y desbalance de medición."""
+    f = query("""
+        SELECT r.dir, SUM(c.energia) e, COUNT(DISTINCT c.fecha) dias, MAX(c.fecha) ultimo
+          FROM smec.sm_energia_cen_dia c
+          JOIN (SELECT DISTINCT niv4, dir FROM dw_relaciones) r ON r.niv4 = c.id
+         WHERE c.fecha >= TRUNC(:d1) AND c.fecha < :d2
+         GROUP BY r.dir""", {"d1": r.desde, "d2": r.hasta})
+    por = {int(x["dir"]): x for x in f}
+    iny, ret = por.get(-1), por.get(1)
+    if not iny or not ret or not iny["e"]:
+        return _punto(None, nota="SMEC sin datos en el periodo.")
+    cal, nota = _calidad_smec(min(iny["dias"], ret["dias"]), r)
+    i, t = float(iny["e"]), float(ret["e"])
+    return _punto((i - t) / i * 100, max(iny["ultimo"], ret["ultimo"]).date(), cal, nota,
+                  inyeccion_kwh=i, retiro_kwh=t)
+
+
+# Las tecnologías por central (sistemas de CAP_EFECTIVA) sólo están completas desde dic-2025.
+_MIX_DESDE = datetime(2025, 12, 1)
+
+
+def smec_participacion(r: Rango, tecnologias: list[str]) -> dict[str, Any]:
+    """SIN-04: % de la energía inyectada que viene de `tecnologias` (configurable)."""
+    if r.desde < _MIX_DESDE:
+        return _punto(None, nota="Serie desde dic-2025.")
+    from ..smec import (  # import diferido: carga la estructura SMEC
+        capacidad,
+        estructura,
+    )
+    hasta = r.hasta - timedelta(days=1) if r.hasta.time() == datetime.min.time() else r.hasta
+    filas = capacidad.mix_tecnologia(r.desde, hasta, estructura.ids_por_direccion("iny"), "iny")["rows"]
+    total = sum(f["energia"] or 0 for f in filas)
+    if not total:
+        return _punto(None, nota="SMEC sin datos en el periodo.")
+    sel = {t.lower() for t in tecnologias}
+    parte = sum(f["energia"] or 0 for f in filas if f["tecnologia"].lower() in sel)
+    return _punto(parte / total * 100, _corte(r), tecnologias=", ".join(tecnologias),
+                  por_tecnologia={f["tecnologia"]: f["part"] for f in filas})
+
+
 def smec_ultimo_dia() -> date | None:
     f = query("SELECT MAX(fecha) f FROM smec.sm_energia_cen_dia WHERE fecha >= TRUNC(SYSDATE) - 90")[0]
     return f["f"].date() if f["f"] else None
@@ -128,7 +169,7 @@ def _eventos(desde: datetime, hasta: datetime, ahora: datetime) -> list[dict[str
     """
     filas = query("""
         SELECT e.id_elemento id, o.codigo_objeto cod, e.id_tipo_operacion tipo,
-               e.hora_ingreso ini, e.hora_salida fin, e.causa
+               e.hora_ingreso ini, e.hora_salida fin, e.causa, e.restric_gas gas
           FROM dc_eventos e
           JOIN objetos o ON o.id_objeto = e.id_elemento
          WHERE o.cte_elemento = 'GENERADOR'
@@ -157,15 +198,15 @@ def _nota_cc(n: int) -> str | None:
             "cómo se registran está por confirmar con Operación.") if n else None
 
 
-def op_disponibilidad(r: Rango, ahora: datetime) -> dict[str, Any]:
-    """Σ Pef(c,día) × horas disponibles / Σ Pef(c,día) × horas, día por día."""
+def _ponderado(r: Rango, ahora: datetime, tipos: set[int]):
+    """Σ Pef(c,día) × horas disponibles y Σ Pef(c,día) × horas, día por día, para `tipos`."""
     dias = [r.desde.date() + timedelta(days=k) for k in range(r.dias())]
     # Sin Excel ese día: curvas de la base / vigencia más próxima (efectiva_dia), con nota.
     # shortcut: se evalúa una vez por mes (las curvas cambian ~mensual); por día si hace falta precisión.
     sin_pef = sorted({d.replace(day=1) for d in dias if vigencia(d) is None})
     aprox = {m: efectiva_dia(list(CENTRAL), m)[0] for m in sin_pef}
     eventos = _eventos(r.desde, r.hasta, ahora)
-    tramos = _tramos(eventos, {PROGRAMADA, FORZADA})
+    tramos = _tramos(eventos, tipos)
     num = den = mwh_ind = 0.0
     for d in dias:
         dia = Rango(max(datetime.combine(d, datetime.min.time()), r.desde),
@@ -179,11 +220,30 @@ def op_disponibilidad(r: Rango, ahora: datetime) -> dict[str, Any]:
             num += p * (dia.horas - ind)
             den += p * dia.horas
             mwh_ind += p * ind
+    nota = " ".join(filter(None, [NOTA_SIN_OFICIAL if sin_pef else None, _nota_cc(_cc_excluidos(eventos))]))
+    return num, den, mwh_ind, nota or None, "parcial" if sin_pef else "completo"
+
+
+def op_disponibilidad(r: Rango, ahora: datetime) -> dict[str, Any]:
+    num, den, mwh_ind, nota, cal = _ponderado(r, ahora, {PROGRAMADA, FORZADA})
     if not den:
         return _punto(None, nota="Sin horas en el periodo.")
-    nota = " ".join(filter(None, [NOTA_SIN_OFICIAL if sin_pef else None, _nota_cc(_cc_excluidos(eventos))]))
-    return _punto(num / den * 100, _corte(r), "parcial" if sin_pef else "completo", nota or None,
+    return _punto(num / den * 100, _corte(r), cal, nota,
                   mwh_indisponibles=round(mwh_ind, 2), unidades=len(CENTRAL))
+
+
+def op_energia(r: Rango, ahora: datetime, tipo: int) -> dict[str, Any]:
+    """OP-20/21: energía indisponible (MWh) = Σ horas indisponibles × Pef del día."""
+    _, den, mwh, nota, cal = _ponderado(r, ahora, {tipo})
+    return _punto(mwh if den else None, _corte(r), cal, nota)
+
+
+def op_horas_gas(r: Rango, ahora: datetime) -> dict[str, Any]:
+    """OP-28: horas indisponibles (155/156) marcadas con restricción de gas."""
+    eventos = [e for e in _eventos(r.desde, r.hasta, ahora) if e.get("gas") == 1]
+    tramos = _tramos(eventos, {PROGRAMADA, FORZADA})
+    h = sum(recortar(a, b, r) for t in tramos.values() for a, b in t)
+    return _punto(h, _corte(r), nota=_nota_cc(_cc_excluidos(eventos)), unidades=len(tramos))
 
 
 def op_horas(r: Rango, ahora: datetime, tipo: int) -> dict[str, Any]:
@@ -256,6 +316,14 @@ def fallas_ens(r: Rango) -> dict[str, Any]:
         abiertas and f"{abiertas} desconexión(es) sin hora de cierre no suman ENS."])) or None
     return _punto(sum(f["ens"] or 0 for f in filas), _corte(r), nota=nota,
                   desconexiones=len(filas), fallas=len({f.get("codFallaTexto") for f in filas}))
+
+
+def fallas_duracion(r: Rango) -> dict[str, Any]:
+    """RF-03: minutos promedio de desconexión de alimentadores (informe FINAL, con cierre)."""
+    hasta = r.hasta - timedelta(days=1) if r.hasta.time() == datetime.min.time() else r.hasta
+    t = [f["tiempoDesc"] for f in falla_alimentadores(None, None, r.desde, hasta)["rows"]
+         if f["tiempoDesc"] is not None]
+    return _punto(sum(t) / len(t) if t else None, _corte(r), desconexiones=len(t))
 
 
 def _conteo(r: Rango) -> dict[str, int]:
@@ -396,6 +464,11 @@ METRICAS = {
     "op_horas": op_horas,
     "fallas_ens": fallas_ens,
     "fallas_conteo": fallas_conteo,
+    "smec_perdidas": smec_perdidas,
+    "smec_participacion": smec_participacion,
+    "op_energia": op_energia,
+    "op_horas_gas": op_horas_gas,
+    "fallas_duracion": fallas_duracion,
 }
 # Métricas que necesitan la hora actual (eventos abiertos se cierran en «ahora»).
-CON_AHORA = {"op_disponibilidad", "op_horas"}
+CON_AHORA = {"op_disponibilidad", "op_horas", "op_energia", "op_horas_gas"}
