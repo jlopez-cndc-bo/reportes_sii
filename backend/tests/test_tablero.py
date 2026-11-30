@@ -97,7 +97,10 @@ def test_semaforo_sin_umbral_es_meta_por_definir_y_con_umbral_respeta_direccion(
 
 def test_comparar_relativa_puntos_y_sentido():
     cfg = _cfg()
-    assert S.comparar(110, 100, cfg.indicador("SIN-02")) == {"delta": 10.0, "mejor": True}
+    assert S.comparar(110, 100, cfg.indicador("OP-21"))["mejor"] is False
+    # Neutros (decisión 2026-11-30): ni mejor ni peor, sólo sube o baja.
+    for neutro in ("SIN-01", "SIN-02", "RF-02", "OP-03P"):
+        assert S.comparar(110, 100, cfg.indicador(neutro)) == {"delta": 10.0, "mejor": None}
     assert S.comparar(110, 100, cfg.indicador("RF-01"))["mejor"] is False
     assert S.comparar(90.5, 92.0, cfg.indicador("OP-01")) == {"delta": -1.5, "mejor": False}
     assert S.comparar(5, 0, cfg.indicador("RF-01")) is None

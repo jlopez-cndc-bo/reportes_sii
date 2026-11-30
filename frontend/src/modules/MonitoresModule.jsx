@@ -1,10 +1,12 @@
 // Tablero «Monitores»: la operación de un día (HFD, punta SMEC, indisponibilidades), cómo fue el periodo
 // (tres monitores con comparaciones y tendencia) y si los datos están al día.
 // Cada cifra lleva su nivel de dato y su fecha; sin meta aprobada no hay semáforo.
-import { useCallback, useContext, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Rail, ShellContext } from "../shell";
 import Chart from "../components/Chart";
 import { Refresh } from "../icons";
+
+const HChart = lazy(() => import("../components/HChart"));
 
 const REFRESCO_MS = 5 * 60 * 1000;
 const PERIODOS = [
@@ -311,47 +313,96 @@ function Fuente({ rotulo, fecha: f }) {
   return <div className="mon-fuente"><span className="mon-nivel">{rotulo}</span> · {f}</div>;
 }
 
-function Sparkline({ tendencia, dec, unidad }) {
-  const vals = tendencia.map((t) => t.valor);
-  const nums = vals.filter((v) => v != null);
-  if (nums.length < 2) return null;
-  const W = 220, H = 40, P = 3;
-  const min = Math.min(...nums), max = Math.max(...nums), span = max - min || 1;
-  const x = (i) => P + (i * (W - 2 * P)) / (vals.length - 1);
-  const y = (v) => H - P - ((v - min) * (H - 2 * P)) / span;
-  let d = "", pen = false;
-  vals.forEach((v, i) => {
-    if (v == null) { pen = false; return; }
-    d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-    pen = true;
-  });
-  const ult = vals.length - 1;
-  const label = `${tendencia.length} meses (${tendencia[0].etiqueta} a ${tendencia[ult].etiqueta}): `
-    + `mínimo ${num(min, dec)}, máximo ${num(max, dec)} ${unidad}`;
+// Colores por tecnología (no por orden): iguales en el día de punta y en la composición.
+const COLOR_TEC = [["termo", "#8094ac"], ["térm", "#8094ac"], ["hidro", "#2a78d6"], ["eól", "#1baf7a"],
+  ["eol", "#1baf7a"], ["solar", "#eda100"], ["bioma", "#008300"]];
+const colorTec = (n) => COLOR_TEC.find(([p]) => n.toLowerCase().startsWith(p))?.[1] ?? "#b5c3d4";
+
+// Línea para niveles (MW, %), columnas para cantidades que se acumulan en el mes (MWh, h, fallas…).
+const EN_LINEA = new Set(["MW", "%"]);
+
+function opcionesTendencia(k, alto, mini) {
+  const linea = EN_LINEA.has(k.unidad);
+  const n = k.tendencia.length;
+  const vals = k.tendencia.map((t) => t.valor).filter((v) => v != null);
+  const desc = `${k.nombre}, ${k.tendencia[0].etiqueta} a ${k.tendencia[n - 1].etiqueta}: mínimo `
+    + `${num(Math.min(...vals), k.decimales)}, máximo ${num(Math.max(...vals), k.decimales)} ${k.unidad}. `
+    + `${k.nivel.rotulo}, ${fechaDato(k)}.`;
+  return {
+    chart: { type: linea ? "line" : "column", height: alto },
+    xAxis: {
+      categories: k.tendencia.map((t) => t.etiqueta),
+      // «nov-2025» → «nov»: el rango con años va debajo del gráfico.
+      labels: { enabled: !mini, autoRotation: false, style: { textOverflow: "none" }, formatter() { return String(this.value).slice(0, 3); } },
+    },
+    yAxis: {
+      min: linea ? undefined : 0, tickAmount: mini ? undefined : 4, gridLineWidth: mini ? 0 : 1,
+      labels: { enabled: !mini, formatter() { return num(this.value, 0); } },
+    },
+    tooltip: {
+      formatter() {
+        return `<b>${this.point.category}</b><br/>${num(this.y, k.decimales)} ${k.unidad}`
+          + (k.tendencia[this.point.index]?.calidad === "parcial" ? " (parcial)" : "");
+      },
+    },
+    plotOptions: {
+      series: { connectNulls: false, states: { inactive: { opacity: 1 } } },
+      column: { color: "#bcd4ee", borderWidth: 0, borderRadius: 3, pointPadding: 0.12, groupPadding: 0.08 },
+      line: { color: "#005db9", lineWidth: 2, marker: { enabled: false } },
+    },
+    series: [{
+      name: k.nombre,
+      data: k.tendencia.map((t, i) => {
+        if (i < n - 1 || t.valor == null) return t.valor;
+        const parcial = t.calidad === "parcial";
+        return linea
+          ? { y: t.valor, marker: { enabled: true, radius: 4, lineWidth: 2, lineColor: "#005db9", fillColor: parcial ? "#ffffff" : "#005db9" } }
+          : { y: t.valor, color: parcial ? "#8fb3dc" : "#005db9" };
+      }),
+    }],
+    accessibility: { description: desc, keyboardNavigation: { enabled: !mini } },
+    exporting: {
+      enabled: !mini,
+      filename: `${k.id}-${k.tendencia[n - 1].etiqueta}`,
+      chartOptions: { title: { text: `${k.nombre} (${k.unidad})` }, caption: { text: `${k.nivel.rotulo} · ${fechaDato(k)}` } },
+    },
+  };
+}
+
+function Tendencia({ k, alto, mini }) {
+  const opciones = useMemo(() => (k.tendencia.some((t) => t.valor != null) ? opcionesTendencia(k, alto, mini) : null),
+    [k, alto, mini]);
+  if (!opciones) return <p className="mon-nota">Sin datos en los {k.tendencia.length} meses.</p>;
   return (
-    <svg className="mon-spark" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
-      <title>{label}</title>
-      <path d={d} fill="none" stroke="var(--brand)" strokeWidth="1.6" />
-      {vals[ult] != null && <circle cx={x(ult)} cy={y(vals[ult])} r="2.6" fill="var(--brand-dark)" />}
-    </svg>
+    <>
+      <Suspense fallback={<div className="mon-graf" style={{ height: alto }} />}>
+        <HChart options={opciones} className="mon-graf" />
+      </Suspense>
+      {!mini && <div className="mon-meta">{k.tendencia[0].etiqueta} a {k.tendencia[k.tendencia.length - 1].etiqueta}</div>}
+    </>
   );
 }
 
-function Comparaciones({ k, compacto }) {
+// «mes anterior (sep-2026)» → «sep-2026»; la etiqueta completa queda en el title.
+const corta = (et) => et.match(/\(([^)]+)\)/)?.[1] ?? et;
+
+function Chips({ k }) {
   return (
-    <ul className={`mon-comp ${compacto ? "mon-comp--compacto" : ""}`}>
+    <ul className="mon-chips">
       {k.comparaciones.map((c) => {
         if (c.delta == null) {
-          return <li key={c.etiqueta} className="mon-comp-sin">Sin comparación con {c.etiqueta}:
-            {c.valor == null ? " sin dato" : " el valor anterior es 0"}</li>;
+          return <li key={c.etiqueta} className="mon-chip mon-chip--neutro">
+            Sin comparación con {corta(c.etiqueta)}: {c.valor == null ? "sin dato" : "el valor anterior es 0"}</li>;
         }
         const flecha = c.delta > 0 ? "▲" : c.delta < 0 ? "▼" : "=";
         const delta = k.comparar === "puntos" ? `${num(Math.abs(c.delta), 2)} pp` : `${num(Math.abs(c.delta), 1)} %`;
+        const tipo = c.mejor === true ? "mejor" : c.mejor === false ? "peor" : "neutro";
+        const lectura = { mejor: "mejora", peor: "empeora", neutro: c.delta > 0 ? "sube" : c.delta < 0 ? "baja" : "igual" }[tipo];
+        const anterior = `${num(c.valor, k.decimales)} ${k.unidad}`;
         return (
-          <li key={c.etiqueta}>
-            <span aria-hidden="true">{flecha}</span>
-            <span className="sr-only">{c.delta > 0 ? "sube" : "baja"}</span> {delta} vs {c.etiqueta}
-            {!compacto && <span className="mon-comp-ant"> ({num(c.valor, k.decimales)} {k.unidad})</span>}
+          <li key={c.etiqueta} className={`mon-chip mon-chip--${tipo}`} title={`${c.etiqueta}: ${anterior}`}>
+            <span aria-hidden="true">{flecha}</span><span className="sr-only">{lectura}</span> {delta} vs {corta(c.etiqueta)}
+            <span className="sr-only"> ({c.etiqueta}: {anterior})</span>
           </li>
         );
       })}
@@ -383,13 +434,44 @@ function Cifra({ k, className, children }) {
 
 const fechaDato = (k) => (fecha(k.fecha_dato, true) === "-" ? "sin dato en el periodo" : `dato al ${fecha(k.fecha_dato, true)}`);
 
-function Tarjeta({ k }) {
+function ComoSeCalcula({ k }) {
+  return (
+    <details className="mon-det mon-sin-lamina">
+      <summary>Cómo se calcula</summary>
+      <p className="mon-nota">{k.descripcion}</p>
+      <p className="mon-nota">Fuente: {k.fuente}</p>
+    </details>
+  );
+}
+
+function Composicion({ mix }) {
+  const filas = Object.entries(mix).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]);
+  if (filas.length === 0) return null;
+  const txt = filas.map(([t, p]) => `${t} ${num(p, 1)} %`).join(", ");
+  return (
+    <div className="mon-mix">
+      <div className="mon-mix-barra" role="img" aria-label={`Composición de la energía inyectada: ${txt}`}>
+        {filas.map(([t, p]) => <span key={t} style={{ width: `${p}%`, background: colorTec(t) }} />)}
+      </div>
+      <ul className="mon-mix-ley" aria-hidden="true">
+        {filas.map(([t, p]) => (
+          <li key={t}><span className="mon-mix-sw" style={{ background: colorTec(t) }} />{t} {num(p, 1)} %</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Principal({ m, irA }) {
+  const k = m.principal;
+  const modulo = useContext(ShellContext).modulos.find((x) => x.id === m.modulo);
   const h = k.maximo_historico;
   const esMaximo = h && k.valor != null && Math.abs(k.valor - h.valor) < 1e-6;
   return (
-    <div className="mon-principal">
+    <article className="mon-card" aria-labelledby={`mon-${m.dominio}`}>
+      <h2 id={`mon-${m.dominio}`} className="mon-dom">{m.nombre}</h2>
       <h3 className="mon-ind" title={k.descripcion}>{k.nombre}</h3>
-      <div className="mon-cifra">
+      <div className="mon-cifra mon-cifra--hero">
         <Cifra k={k}>{num(k.valor, k.decimales)} <span className="mon-unidad">{k.unidad}</span></Cifra>
         {k.calidad === "parcial" && <span className="mon-tag mon-tag--warn">parcial</span>}
       </div>
@@ -400,12 +482,17 @@ function Tarjeta({ k }) {
           {" "}el {fecha(h.fecha_hora, true)} <span className="mon-meta">(serie desde {fecha(h.desde)})</span>
         </div>
       )}
-      <Comparaciones k={k} />
-      <Sparkline tendencia={k.tendencia} dec={k.decimales} unidad={k.unidad} />
+      <Chips k={k} />
+      <Tendencia k={k} alto={150} />
       <Semaforo s={k.semaforo} />
-      {k.nota && <p className="mon-nota">{k.nota}</p>}
+      {k.nota && <p className="mon-nota mon-nota--aviso">{k.nota}</p>}
       <Fuente rotulo={k.nivel.rotulo} fecha={fechaDato(k)} />
-    </div>
+      <ComoSeCalcula k={k} />
+      {modulo && (
+        <button type="button" className="mon-ir mon-sin-lamina" onClick={() => irA(m.modulo)}>
+          Ver el detalle en {modulo.label} ›</button>
+      )}
+    </article>
   );
 }
 
@@ -413,31 +500,142 @@ function Secundaria({ k, principal }) {
   // D-22: pastilla de nivel y fecha sólo si difieren de los de la cifra principal.
   const distinto = k.nivel.id !== principal.nivel.id
     || (principal.fecha_dato != null && k.fecha_dato !== principal.fecha_dato);
+  const mix = k.valor != null && k.detalle?.por_tecnologia;
   return (
     <div className="mon-sec">
       <div className="mon-sec-fila">
-        <span className="mon-sec-nombre" title={k.descripcion}>{k.nombre}</span>
+        <h3 className="mon-sec-nombre" title={k.descripcion}>{k.nombre}</h3>
         <span className="mon-sec-valor">
-          <Cifra k={k}>{num(k.valor, k.decimales)} {k.unidad}</Cifra>
+          <Cifra k={k}>{num(k.valor, k.decimales)} <span className="mon-unidad">{k.unidad}</span></Cifra>
           {k.calidad === "parcial" && <span className="mon-tag mon-tag--warn">parcial</span>}</span>
       </div>
       {distinto && <span className="mon-tag">{k.nivel.rotulo} · {fechaDato(k)}</span>}
-      <Comparaciones k={k} compacto />
+      <Chips k={k} />
+      {mix ? <Composicion mix={mix} /> : <Tendencia k={k} alto={70} mini />}
       {k.nota && <p className="mon-nota">{k.nota}</p>}
+      <ComoSeCalcula k={k} />
     </div>
   );
 }
 
-function Monitor({ m, irA }) {
-  const modulo = useContext(ShellContext).modulos.find((x) => x.id === m.modulo);
+function Secundarios({ m, ancho }) {
   return (
-    <article className="mon-card" aria-labelledby={`mon-${m.dominio}`}>
-      <h2 id={`mon-${m.dominio}`} className="mon-dom">{m.nombre}</h2>
-      <Tarjeta k={m.principal} />
-      {m.secundarios.map((k) => <Secundaria key={k.id} k={k} principal={m.principal} />)}
-      {modulo && (
-        <button type="button" className="mon-ir" onClick={() => irA(m.modulo)}>
-          Ver el detalle en {modulo.label} ›</button>
+    <article className={`mon-card${ancho ? " mon-span2" : ""}`} aria-labelledby={`mon-sec-${m.dominio}`}>
+      <h2 id={`mon-sec-${m.dominio}`} className="mon-dom">{m.nombre} · más indicadores</h2>
+      <div className="mon-secs">
+        {m.secundarios.map((k) => <Secundaria key={k.id} k={k} principal={m.principal} />)}
+      </div>
+    </article>
+  );
+}
+
+// Índice del intervalo de 15 min de una hora «hh:mm».
+const intervalo = (iso) => { const [h, mi] = hora(iso).split(":").map(Number); return h * 4 + Math.floor(mi / 15); };
+
+const ETIQUETA = { enabled: true, allowOverlap: true, backgroundColor: "#ffffff", borderRadius: 4, padding: 4,
+  style: { textOutline: "none", fontWeight: "600" } };
+
+function opcionesDia(d) {
+  const hfd = d.hfd;
+  const smec = d.dia_smec === d.fecha && d.punta.valor != null ? d.punta : null;
+  const imax = intervalo(hfd.maxima.hora);
+  const series = hfd.generacion.map((g) => ({ name: g.nombre, data: g.valores, color: colorTec(g.nombre) }));
+  series.push({
+    type: "line", name: "Demanda SCADA", data: hfd.demanda.map((v, i) => (i === imax
+      ? { y: v, marker: { enabled: true, radius: 5, fillColor: "#ffffff", lineColor: "#10294a", lineWidth: 2 },
+          dataLabels: { ...ETIQUETA, format: `Máx. demanda SCADA ${num(v, 0)} MW` } }
+      : v)),
+    color: "#10294a", lineWidth: 2, stacking: undefined, zIndex: 5, marker: { enabled: false },
+  });
+  if (smec) {
+    const data = Array(hfd.etiquetas.length).fill(null);
+    data[intervalo(smec.detalle.fecha_hora)] = smec.valor;
+    series.push({
+      type: "scatter", name: "Punta SMEC", data, color: "#4a3aa7", zIndex: 6, stacking: undefined,
+      marker: { symbol: "square", radius: 6, lineColor: "#ffffff", lineWidth: 2 },
+      dataLabels: { ...ETIQUETA, align: "right", x: -12, y: 24, format: `Punta SMEC ${num(smec.valor, 0)} MW` },
+    });
+  }
+  return {
+    chart: { type: "area", height: 340 },
+    legend: { enabled: true, align: "left" },
+    xAxis: { categories: hfd.etiquetas, tickInterval: 16 },
+    yAxis: { min: 0, labels: { formatter() { return num(this.value, 0); } } },
+    tooltip: {
+      shared: true,
+      formatter() {
+        const gen = this.points.filter((p) => p.series.type === "area");
+        const total = gen.reduce((s, p) => s + (p.y || 0), 0);
+        return `<b>${this.points[0].point.category}</b><br/>`
+          + this.points.map((p) => `<span style="color:${p.color}">●</span> ${p.series.name}: <b>${num(p.y, 0)} MW</b>`).join("<br/>")
+          + (gen.length ? `<br/>Generación en bornes: <b>${num(total, 0)} MW</b>` : "");
+      },
+    },
+    plotOptions: {
+      area: { stacking: "normal", lineWidth: 0, fillOpacity: 0.85, marker: { enabled: false } },
+      series: { states: { inactive: { opacity: 1 } } },
+    },
+    series,
+    accessibility: {
+      description: `Generación por fuente en bornes (HFD, área apilada) y demanda SCADA del ${fecha(d.fecha)}; `
+        + `máxima de demanda SCADA ${num(hfd.maxima.mw, 0)} MW a las ${hora(hfd.maxima.hora)}`
+        + (smec ? `; punta SMEC ${num(smec.valor, 0)} MW a las ${hora(smec.detalle.fecha_hora)}.` : "."),
+    },
+    exporting: {
+      filename: `dia-punta-${d.fecha}`,
+      chartOptions: {
+        title: { text: `Día de la potencia de punta · ${fecha(d.fecha)} (MW)` },
+        caption: { text: "HFD operativo (SCADA, 15 min) · Punta SMEC: medición comercial oficial" },
+      },
+    },
+  };
+}
+
+function DiaPunta({ k, ancho }) {
+  const dia = k.detalle?.fecha_hora?.slice(0, 10);
+  const [d, setD] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!dia) return undefined;
+    let vivo = true;
+    setD(null); setError(null);
+    getJson(`/api/tablero/dia?fecha=${dia}`)
+      .then((x) => { if (vivo) setD(x); })
+      .catch((e) => { if (vivo) setError(e.message); });
+    return () => { vivo = false; };
+  }, [dia]);
+  const opciones = useMemo(() => (d?.hfd ? opcionesDia(d) : null), [d]);
+  const smec = d && d.dia_smec === d.fecha && d.punta.valor != null ? d.punta : null;
+  return (
+    <article className={`mon-card${ancho ? " mon-span2" : ""}`} aria-labelledby="mon-punta-t" aria-busy={!d && !error}>
+      <h2 id="mon-punta-t" className="mon-dom">Día de la potencia de punta · {fecha(dia)}</h2>
+      {error && <div className="error-box" role="alert">No se pudo cargar el día: {error}</div>}
+      {!d && !error && <div className="results-state"><span className="spinner" /> Cargando el día…</div>}
+      {d && (
+        <>
+          <div className="mon-maximas">
+            <div className="mon-maxima">
+              <span className="mon-etq">Demanda máxima SCADA</span>
+              {d.hfd ? <span className="mon-maxima-v">{num(d.hfd.maxima.mw, 0)} <span className="mon-unidad">MW</span>
+                <span className="mon-maxima-h"> a las {hora(d.hfd.maxima.hora)}</span></span>
+                : <span className="mon-nota">HFD sin datos para este día.</span>}
+              <Fuente rotulo="HFD operativo" fecha="SCADA, demanda del SIN cada 15 min" />
+            </div>
+            <div className="mon-maxima">
+              <span className="mon-etq">Potencia de punta SMEC</span>
+              {smec ? <span className="mon-maxima-v"><Cifra k={{ ...smec, unidad: "MW" }}>{num(smec.valor, 0)} <span className="mon-unidad">MW</span></Cifra>
+                <span className="mon-maxima-h"> a las {hora(smec.detalle.fecha_hora)}</span></span>
+                : <span className="mon-nota">SMEC todavía no tiene este día.</span>}
+              <Fuente rotulo="SMEC oficial" fecha="medición comercial (retiros)" />
+            </div>
+          </div>
+          {opciones && (
+            <Suspense fallback={<div className="mon-graf" style={{ height: 340 }} />}>
+              <HChart options={opciones} className="mon-graf" />
+            </Suspense>
+          )}
+          {d.hfd && <p className="mon-nota">Áreas: generación por fuente en bornes (HFD, sin Exportación). Son dos mediciones distintas: el SCADA no reemplaza a la medición comercial.</p>}
+        </>
       )}
     </article>
   );
@@ -462,6 +660,8 @@ export default function MonitoresModule() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [cargando, setCargando] = useState(false);
+  const [exportando, setExportando] = useState(false);
+  const lamina = useRef(null);
 
   useEffect(() => {
     let vivo = true;
@@ -473,17 +673,46 @@ export default function MonitoresModule() {
     return () => { vivo = false; };
   }, [periodo]);
 
+  const descargarLamina = async () => {
+    setExportando(true);
+    // html-to-image copia cada <svg> entero (el filtro no entra): los menús de Highcharts se ocultan en el DOM.
+    const menus = [...lamina.current.querySelectorAll(".highcharts-contextbutton")];
+    menus.forEach((m) => m.setAttribute("visibility", "hidden"));
+    try {
+      const { toPng } = await import("html-to-image");
+      const url = await toPng(lamina.current, {
+        pixelRatio: 2, backgroundColor: "#f3f6fa",
+        filter: (n) => !n.classList?.contains("mon-sin-lamina"),
+      });
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `monitores-${data.periodo.etiqueta}.png`;
+      a.click();
+    } catch (e) {
+      setError(`No se pudo generar la lámina: ${e.message}`);
+    } finally {
+      menus.forEach((m) => m.removeAttribute("visibility"));
+      setExportando(false);
+    }
+  };
+
   const niveles = data?.niveles || [];
+  const punta = data?.monitores.find((m) => m.principal.detalle?.fecha_hora)?.principal;
+  // Segunda fila en grilla de 3: alterna tarjetas anchas (2 columnas) y angostas.
+  const fila = data ? [
+    ...(punta ? [(ancho) => <DiaPunta key="punta" k={punta} ancho={ancho} />] : []),
+    ...data.monitores.filter((m) => m.secundarios.length > 0)
+      .map((m) => (ancho) => <Secundarios key={m.dominio} m={m} ancho={ancho} />),
+  ] : [];
   return (
     <div className="layout">
       <Rail grupos={[]} reports={[]} activeId={null} onPick={() => {}} />
       <main className="content mon-content">
-        <h1 className="mon-titulo">Monitores del SIN</h1>
-        <Dia />
-        <header className="mon-sec-head mon-sec-head--periodo">
-          <h2>Indicadores del período</h2>
-          <span className="mon-meta">No dependen de la fecha de «Operación del día».</span>
-        </header>
+        <div className="mon-top">
+          <h1 className="mon-titulo">Monitores del SIN</h1>
+          <button type="button" className="pill-btn" onClick={descargarLamina} disabled={!data || exportando}>
+            {exportando ? "Generando lámina…" : "Descargar lámina PNG de los indicadores"}</button>
+        </div>
         <Periodo periodo={periodo} setPeriodo={setPeriodo} etiqueta={data?.periodo.etiqueta} />
         {data?.metas_cargadas === 0 && (
           <p className="mon-nota">Las metas se cargan a medida que las gerencias las aprueban.</p>
@@ -491,18 +720,23 @@ export default function MonitoresModule() {
         {error && <div className="error-box" role="alert">{error}</div>}
         {cargando && !data && <div className="results-state"><span className="spinner" /> Calculando indicadores…</div>}
         {data && (
-          <div className={`mon-grid ${cargando ? "mon-grid--cargando" : ""}`} aria-busy={cargando}>
-            {data.monitores.map((m) => <Monitor key={m.dominio} m={m} irA={sh.setModulo} />)}
+          <div ref={lamina} className={`mon-lamina ${cargando ? "mon-lamina--cargando" : ""}`} aria-busy={cargando}>
+            <h2 className="mon-lamina-tit">Indicadores de {data.periodo.etiqueta}</h2>
+            <div className="mon-filas">
+              {data.monitores.map((m) => <Principal key={m.dominio} m={m} irA={sh.setModulo} />)}
+            </div>
+            <div className="mon-filas">{fila.map((f, i) => f(i % 2 === 0))}</div>
+            {niveles.length > 0 && (
+              <footer className="mon-niveles">
+                {niveles.map((n) => (
+                  <span key={n.id}><span className="mon-nivel">{n.rotulo}</span> {n.descripcion}</span>
+                ))}
+                <span>Cifras redondeadas; el valor exacto aparece al pasar el mouse o enfocar la cifra.</span>
+              </footer>
+            )}
           </div>
         )}
-        {niveles.length > 0 && (
-          <footer className="mon-niveles">
-            {niveles.map((n) => (
-              <span key={n.id}><span className="mon-nivel">{n.rotulo}</span> {n.descripcion}</span>
-            ))}
-            <span>Cifras redondeadas; el valor exacto aparece al pasar el mouse o enfocar la cifra.</span>
-          </footer>
-        )}
+        <Dia />
       </main>
     </div>
   );

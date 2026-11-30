@@ -52,7 +52,7 @@ def semaforo(valor: float | None, ind: Indicador, cfg: Config, dia) -> dict[str,
     """Estado contra el umbral vigente; None = «Meta por definir» (no se inventan metas)."""
     vig = sorted((u for u in cfg.umbrales if u.kpi_id == ind.id and u.vigente_desde <= dia.isoformat()),
                  key=lambda u: u.vigente_desde)
-    if valor is None or not vig:
+    if valor is None or not vig or ind.direccion == "neutral":
         return None
     u = vig[-1]
     if ind.direccion == "up":
@@ -72,7 +72,7 @@ def comparar(actual: float | None, anterior: float | None, ind: Indicador) -> di
         return None
     else:
         delta = (actual - anterior) / abs(anterior) * 100
-    mejor = None if abs(delta) < 1e-9 else (delta > 0) == (ind.direccion == "up")
+    mejor = None if abs(delta) < 1e-9 or ind.direccion == "neutral" else (delta > 0) == (ind.direccion == "up")
     return {"delta": delta, "mejor": mejor}
 
 

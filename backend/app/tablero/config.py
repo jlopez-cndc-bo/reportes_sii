@@ -29,7 +29,7 @@ class Indicador(BaseModel):
     descripcion: str
     unidad: str
     decimales: int
-    direccion: Literal["up", "down"]
+    direccion: Literal["up", "down", "neutral"]  # neutral: sube o baja, sin juicio de mejor/peor
     comparar: Literal["relativa", "puntos"]
     nivel_dato_id: str
     metrica: str
