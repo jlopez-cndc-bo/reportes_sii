@@ -10,8 +10,6 @@ test.beforeEach(async ({ page }) => {
   // Los demás módulos también se montan: cualquier otra llamada responde 404 y no afecta a Monitores.
   await page.route(/\/(api|health)(\/|$|\?)/, (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: '{"detail":"sin datos en la prueba"}' }));
-  // SMEC no tolera un error en su estructura (tumba la app entera): se le da una vacía.
-  await page.route(/\/api\/smec\/estructura/, (route) => route.fulfill(json("[]")));
   await page.route(/\/api\/tablero\/inicio/, (route) => {
     const anio = new URL(route.request().url()).searchParams.get("periodo") === "anio";
     return route.fulfill(json(fixture(anio ? "inicio-anio" : "inicio-2026-10")));

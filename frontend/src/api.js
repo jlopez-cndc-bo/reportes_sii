@@ -59,7 +59,7 @@ export const api = {
   exportar: (endpoint, body) => download(`/api/exportar/${endpoint}`, body),
   zonasTermicas: () => send("GET", "/api/reportes/zonas-termicas"),
   // SMEC
-  smecEstructura: () => fetch("/api/smec/estructura").then((r) => r.json()),
+  smecEstructura: () => send("GET", "/api/smec/estructura"),
   smecReporte: (body) => post("/api/smec/reporte", body),
   smecExportar: (body) => download("/api/smec/exportar", body),
   smecExportarConjunto: (body) => download("/api/smec/exportar-conjunto", body),
