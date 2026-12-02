@@ -1,14 +1,19 @@
 """Índices de desempeño de generadores: FOR, EFOR y EFORd.
 
-Fórmulas y variables del documento de Operaciones (correo «Variables para cálculo de índices»,
-24/11/2026), sobre los eventos de dc_eventos: 152 operación normal, 153 potencia limitada,
-155 programada, 156 forzada. La unidad está «parada» (reserva) cuando no tiene ninguno de esos
-eventos. Los eventos vienen partidos por día: los tramos seguidos del mismo estado se unen para
-contar una sola salida o un solo arranque.
+Fórmulas del documento de Operaciones «Formulas importantes» y respuestas del correo «Variables
+para cálculo de índices» (F. León, 30/11/2026), sobre los eventos de dc_eventos: servicio =
+152 operación normal y 153 potencia limitada;
+155 programada; 156 forzada (todas sus horas son FOH); la prueba (158) se ignora: ni se consulta.
+Sólo se trabaja con esos 4 tipos de evento; los demás (prueba, carga base, restricción por
+transmisión…) se ignoran. Los eventos que se superponen se resuelven en una línea de tiempo única
+(156>155>153>152).
+SH = horas del periodo − programada − forzada (incluye la parada). La unidad está «parada» (reserva) cuando no tiene ninguno de esos eventos. Los eventos vienen
+partidos por día: los tramos seguidos del mismo estado se unen para contar una sola salida o un
+solo arranque. Arranque exitoso = ingreso a normal o limitada viniendo de parada o de una forzada.
 
   FOR    = FOH / (FOH + SH)
-  EFOR   = (FOH + EFDH) / (FOH + SH + EFDHRS)
-  EFDH   = Σ(Plimitada · t) / Pefectiva + Hrs.ind.res / RSH;   EFDHRS = Hrs.ind.res / RSH
+  EFOR   = (FOH + EFDH) / (FOH + SH)
+  EFDH   = Σ((Pefectiva − Plimitada) · t) / Pefectiva   (Plimitada = lo que la unidad puede entregar)
   EFORd  = (f·FOH + fp·EFDH) / (SH + f·FOH);   fp = SH / AH;   AH = SH + RSH
   f      = (1/r + 1/T) / (1/r + 1/T + 1/D);   r = FOH/salidas, T = RSH/intentos, D = SH/exitosos
 
@@ -22,19 +27,29 @@ from typing import Any
 
 from ..constants import TipoOperacion as T
 from ..db import query
-from ..potencia_efectiva import efectiva_proxima
+from ..potencia_efectiva import EFECTIVA, efectiva_proxima
 from ..sqlutil import in_clause
 from ..tablero.periodos import ahora
 
 _CONFIG = Path(__file__).with_name("indices.json")
 MAX_DIAS = 3660
 _LOOKBACK = timedelta(days=2)   # para conocer el estado previo de lo que empieza el primer día
-_TOL = timedelta(minutes=1)     # tramos «seguidos»: el siguiente empieza donde termina el anterior
+_TOL = timedelta(0)   # tramos «seguidos»: sin hueco alguno; cualquier hueco (aun de 1 s) es parada
 _SERVICIO = {T.OP_NORMAL, T.POT_LIMITADA}
 
 
 def _cfg() -> dict[str, list[str]]:
     return json.loads(_CONFIG.read_text(encoding="utf-8"))
+
+
+def efectiva(cod: str, dia: date) -> float | None:
+    """Efectiva de la unidad el día dado; si su vigencia aún no la trae (unidad nueva, p. ej. AGU03
+    desde 23/10 con efectiva desde la vigencia del 01/11), la de la vigencia más cercana que sí."""
+    v = efectiva_proxima(cod, dia)
+    if v is not None:
+        return v
+    return next((EFECTIVA[k][cod] for k in sorted(EFECTIVA, key=lambda k: abs((k - dia).days))
+                 if cod in EFECTIVA[k]), None)
 
 
 def _empieza(causa: str | None, prefijos: list[str]) -> bool:
@@ -50,7 +65,36 @@ def _horas(a: datetime, b: datetime, ini: datetime, fin: datetime) -> float:
 
 
 def _categoria(tipo: int) -> str:
-    return "S" if tipo in _SERVICIO else ("F" if tipo == T.FORZADA else "P")
+    if tipo in _SERVICIO:
+        return "S"
+    return "F" if tipo == T.FORZADA else "P"
+
+
+# Prioridad cuando varios eventos cubren el mismo instante (decisión de la reunión 02/12/2026).
+_PRIO = {T.FORZADA: 5, T.PROGRAMADA: 4, T.POT_LIMITADA: 2, T.OP_NORMAL: 1}
+
+
+def linea_de_tiempo(segs: list[dict]) -> list[dict]:
+    """Eventos superpuestos -> tramos sin solape: cada instante queda con el evento de mayor
+    prioridad (a igual prioridad, el más antiguo). Los huecos se conservan. Pura."""
+    pts = sorted({t for s in segs for t in (s["ini"], s["fin"])})
+    ordenados = sorted(segs, key=lambda s: s["ini"])
+    out: list[dict] = []
+    activos: list[dict] = []
+    j = 0
+    for a, b in zip(pts, pts[1:]):
+        while j < len(ordenados) and ordenados[j]["ini"] <= a:
+            activos.append(ordenados[j])
+            j += 1
+        activos = [e for e in activos if e["fin"] > a]
+        if not activos:
+            continue
+        top = max(activos, key=lambda e: (_PRIO.get(e["tipo"], 0), -e["ini"].timestamp()))
+        if out and out[-1]["fin"] == a and out[-1]["_ev"] is top:
+            out[-1]["fin"] = b
+        else:
+            out.append({**top, "ini": a, "fin": b, "_ev": top})
+    return out
 
 
 def variables(segs: list[dict], ini: datetime, fin: datetime, cfg: dict[str, list[str]],
@@ -60,6 +104,7 @@ def variables(segs: list[dict], ini: datetime, fin: datetime, cfg: dict[str, lis
     segs: eventos {tipo, ini, fin, causa, plim} ordenados por ini, ya cerrados, incluyendo los
     días previos a `ini` para saber de qué estado viene lo que empieza al inicio del rango.
     """
+    segs = linea_de_tiempo(segs)
     # Corridas: tramos seguidos de la misma categoría (servicio, programada, forzada).
     corridas: list[dict] = []
     for s in segs:
@@ -70,32 +115,34 @@ def variables(segs: list[dict], ini: datetime, fin: datetime, cfg: dict[str, lis
             ult["segs"].append(s)
         else:
             previo = ult["cat"] if ult and s["ini"] - ult["fin"] <= _TOL else "parada"
+            arranque = previo in ("parada", "F")   # ingreso a servicio desde parada o tras una forzada
             corridas.append({"cat": cat, "ini": s["ini"], "fin": s["fin"], "causa": s["causa"],
-                             "previo": previo, "segs": [s]})
+                             "previo": previo, "arranque": arranque, "segs": [s]})
 
-    v = {"sh": 0.0, "rsh": 0.0, "foh": 0.0, "ind_res": 0.0, "sin_clasificar": 0.0,
+    v = {"sh": 0.0, "ph": 0.0, "rsh": 0.0, "foh": 0.0, "otras": 0.0,
          "salidas": 0, "intentos": 0, "exitosos": 0, "plim_eq": 0.0, "sin_efectiva": False}
     for c in corridas:
         horas = sum(_horas(s["ini"], s["fin"], ini, fin) for s in c["segs"])
         empieza_en_rango = ini <= c["ini"] < fin
-        if c["cat"] == "S":
-            v["sh"] += horas
-            v["exitosos"] += empieza_en_rango and c["previo"] == "parada"
+        if c["cat"] == "P":
+            v["ph"] += horas
+        elif c["cat"] == "S":
+            v["exitosos"] += empieza_en_rango and c["arranque"]
         elif c["cat"] == "F":
+            v["foh"] += horas
             if c["previo"] == "S" and _empieza(c["causa"], cfg["causa_salida_forzada"]):
-                v["foh"] += horas
                 v["salidas"] += empieza_en_rango
             elif c["previo"] == "parada" and _empieza(c["causa"], cfg["causa_arranque_fallido"]):
-                v["ind_res"] += horas
                 v["intentos"] += empieza_en_rango
             else:
-                v["sin_clasificar"] += horas
+                v["otras"] += horas   # informativo: ya está en FOH
         for s in c["segs"]:
             if s["tipo"] == T.POT_LIMITADA and s["plim"] is not None:
                 h = _horas(s["ini"], s["fin"], ini, fin)
                 pef = efectiva(s["ini"].date()) if h else None
                 if pef:
-                    v["plim_eq"] += s["plim"] * h / pef
+                    # limitada por encima de la efectiva: no hay potencia no disponible
+                    v["plim_eq"] += max(pef - s["plim"], 0) * h / pef
                 elif h:
                     v["sin_efectiva"] = True
 
@@ -107,29 +154,29 @@ def variables(segs: list[dict], ini: datetime, fin: datetime, cfg: dict[str, lis
             cubierto += (b - a).total_seconds() / 3600
             hasta = b
     v["rsh"] = (fin - ini).total_seconds() / 3600 - cubierto
+    # SH = horas del periodo − indisponibilidad programada − forzada (definición de Operaciones)
+    v["sh"] = (fin - ini).total_seconds() / 3600 - v.pop("ph") - v["foh"]
     return v
 
 
 def indices(v: dict[str, Any]) -> dict[str, float | None]:
     """FOR, EFOR y EFORd (en %) a partir de las variables. Pura."""
     sh, rsh, foh = v["sh"], v["rsh"], v["foh"]
-    efdhrs = v["ind_res"] / rsh if rsh else 0.0
-    efdh = v["plim_eq"] + efdhrs
+    efdh = v["plim_eq"]
     inv_r = v["salidas"] / foh if foh else 0.0
     inv_t = v["intentos"] / rsh if rsh else 0.0
     inv_d = v["exitosos"] / sh if sh else 0.0
     den_f = inv_r + inv_t + inv_d
     f = (inv_r + inv_t) / den_f if den_f else None
-    ah = sh + rsh
+    ah = sh + rsh   # ecuación del documento: AH = SH + RSH
     fp = sh / ah if ah else None
-    efor_den = foh + sh + efdhrs
-    efordd = None
+    efordd = 0.0 if f is None else None   # f no calculable (sin salidas ni arranques): EFORd = 0
     if f is not None and fp is not None and sh + f * foh:
         efordd = (f * foh + fp * efdh) / (sh + f * foh) * 100
     return {
-        "ah": ah, "efdh": efdh, "efdhrs": efdhrs, "f": f, "fp": fp,
+        "ah": ah, "efdh": efdh, "f": f, "fp": fp,
         "for": foh / (foh + sh) * 100 if foh + sh else None,
-        "efor": (foh + efdh) / efor_den * 100 if efor_den else None,
+        "efor": (foh + efdh) / (foh + sh) * 100 if foh + sh else None,
         "eford": efordd,
     }
 
@@ -150,13 +197,13 @@ _COLUMNAS = [
     ("for", "FOR (%)", "0.00"), ("efor", "EFOR (%)", "0.00"), ("eford", "EFORd (%)", "0.00"),
     ("f", "f", "0.0000"), ("fp", "fp", "0.0000"),
     ("sh", "SH (h)", "0.00"), ("rsh", "RSH (h)", "0.00"), ("ah", "AH (h)", "0.00"),
-    ("foh", "FOH (h)", "0.00"), ("ind_res", "Ind. en reserva (h)", "0.00"),
-    ("sin_clasificar", "Forzada s/clasif. (h)", "0.00"),
-    ("efdh", "EFDH (h)", "0.00"), ("efdhrs", "EFDHRS (h)", "0.0000"),
+    ("foh", "FOH (h)", "0.00"),
+    ("otras", "FOH sin disparo ni falla de arranque (h)", "0.00"),
+    ("efdh", "EFDH (h)", "0.00"),
     ("salidas", "N° salidas forzadas", "num"), ("intentos", "N° arranques intentados", "num"),
     ("exitosos", "N° arranques exitosos", "num"),
 ]
-_SIN_TOTAL = {"for", "efor", "eford", "efdhrs", "f", "fp"}
+_SIN_TOTAL = {"for", "efor", "eford", "f", "fp"}
 
 
 _HORIZONTE = timedelta(days=400)   # tamaño de cada tramo al buscar el inicio de una forzada larga
@@ -227,17 +274,18 @@ def reporte(f1: datetime, f2: datetime, unidades: list[int]) -> dict[str, Any]:
         por_unidad[cod] = cadena + por_unidad[cod]
     rows, sin_efectiva = [], []
     for cod in sorted(por_unidad):
-        v = variables(por_unidad[cod], ini, fin, cfg, lambda d, c=cod: efectiva_proxima(c, d))
+        v = variables(por_unidad[cod], ini, fin, cfg, lambda d, c=cod: efectiva(c, d))
         if v.pop("sin_efectiva"):
             sin_efectiva.append(cod)
         rows.append({"codigo": cod, **v, **indices(v)})
     columns = [{"key": k, "label": lbl, **({"format": fmt} if fmt else {}),
                 **({"sinTotal": True} if k in _SIN_TOTAL else {})} for k, lbl, fmt in _COLUMNAS]
     aviso = " ".join(filter(None, [
-        "Cálculo provisional (documento de Operaciones del 24/11/2026, pendiente de validación).",
+        "Fórmulas de Operaciones (30/11/2026).",
         (f"Causas usadas: salida forzada {_lista(cfg['causa_salida_forzada'])}, "
          f"arranque fallido {_lista(cfg['causa_arranque_fallido'])}."),
-        sin_efectiva and f"Sin potencia efectiva (su potencia limitada no entra en EFDH): {', '.join(sin_efectiva)}.",
+        sin_efectiva and f"{', '.join(sin_efectiva)}: sin potencia efectiva porque no puede operar en ciclo "
+                         "abierto; su potencia limitada no entra en EFDH.",
         sin_origen and f"Forzada sin inicio encontrado en los datos: {', '.join(sin_origen)}.",
         len(rows) < len(unidades) and f"{len(unidades) - len(rows)} unidad(es) marcadas sin eventos "
                                       "en el rango no se muestran.",

@@ -1,5 +1,12 @@
 {
-  "_nota": "Reglas de clasificación de las forzadas (156) por causa, según el documento de Operaciones del 24/11/2026. Prefijos sin distinguir mayúsculas; lista vacía = cualquier causa. Pendiente de validación por Operaciones.",
-  "causa_salida_forzada": ["Disparo"],
-  "causa_arranque_fallido": ["Falla en el arranque"]
+  "_nota": "Reglas de clasificación de las forzadas (156) por causa, confirmadas por Operaciones el 30/11/2026. Todas las horas forzadas son FOH; la causa sólo decide si cuenta como salida forzada (venía de servicio) o arranque intentado (venía de parada). Prefijos sin distinguir mayúsculas; lista vacía = cualquier causa.",
+  "causa_salida_forzada": [
+    "Disparo"
+  ],
+  "causa_arranque_fallido": [
+    "Falla en el arranque",
+    "Falla en el proceso de arranque",
+    "Falla en el sistema de arranque",
+    "Falla en arranque"
+  ]
 }
