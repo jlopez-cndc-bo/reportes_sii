@@ -149,13 +149,9 @@ export const REPORTS = [
     grupo: "Índices",
     endpoint: "indices",
     componentesFor: () => COMPONENTES_GENERADOR,
-    descripcion: "Por generador marcado: FOR = FOH/(FOH+SH); EFOR = (FOH+EFDH)/(FOH+SH+EFDHRS); EFORd = (f·FOH+fp·EFDH)/(SH+f·FOH). "
-      + "SH: horas en operación normal o limitada. RSH: horas en reserva (sin eventos). AH = SH+RSH. "
-      + "FOH: horas en forzada que viene de operación normal o limitada (salida forzada). "
-      + "Ind. en reserva: horas en forzada que viene de parada por falla en el arranque. "
-      + "EFDH = Σ(Plimitada·t)/Pefectiva + Ind. en reserva/RSH; EFDHRS = Ind. en reserva/RSH. "
-      + "f = (1/r+1/T)/(1/r+1/T+1/D), con r = FOH/salidas, T = RSH/arranques intentados, D = SH/arranques exitosos; fp = SH/AH. "
-      + "Cálculo provisional según el documento de Operaciones del 24/11/2026.",
+    descripcion: "Por generador marcado. FOR = FOH/(FOH+SH); EFOR = (FOH+EFDH)/(FOH+SH); "
+      + "EFORd = (f·FOH+fp·EFDH)/(SH+f·FOH). SH = periodo − programada − forzada; la parada es el tiempo sin registro. "
+      + "Fórmulas del documento de Operaciones.",
     defaults: {},
     options: [],
     buildBody: (shared, opt, getIds) => ({
