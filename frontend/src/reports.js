@@ -149,9 +149,6 @@ export const REPORTS = [
     grupo: "Índices",
     endpoint: "indices",
     componentesFor: () => COMPONENTES_GENERADOR,
-    descripcion: "Por generador marcado. FOR = FOH/(FOH+SH); EFOR = (FOH+EFDH)/(FOH+SH); "
-      + "EFORd = (f·FOH+fp·EFDH)/(SH+f·FOH). SH = periodo − programada − forzada; la parada es el tiempo sin registro. "
-      + "Fórmulas del documento de Operaciones.",
     defaults: {},
     options: [],
     buildBody: (shared, opt, getIds) => ({

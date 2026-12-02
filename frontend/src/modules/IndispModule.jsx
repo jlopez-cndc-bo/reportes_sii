@@ -150,7 +150,7 @@ export default function IndispModule() {
 
       <QueryPanel
         title={`${activeReport.grupo} › ${activeReport.label}`}
-        desc={<p>{activeReport.descripcion}</p>}
+        desc={activeReport.descripcion && <p>{activeReport.descripcion}</p>}
         resumen={sinArbol ? rango : `${rango}, ${seleccionados} componente(s)`}
         estado={estadoSeleccion} listo={puedeGenerar}
         onGenerar={generar} running={running} puedeGenerar={puedeGenerar}
