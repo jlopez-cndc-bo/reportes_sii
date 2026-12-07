@@ -1,6 +1,7 @@
 // Tablero «Monitores»: la operación de un día (HFD, punta SMEC, indisponibilidades), cómo fue el periodo
 // (tres monitores con comparaciones y tendencia) y si los datos están al día.
 // Cada cifra lleva su nivel de dato y su fecha; sin meta aprobada no hay semáforo.
+import { conTemaClaro } from "../tema";
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Rail, ShellContext } from "../shell";
 import Chart from "../components/Chart";
@@ -314,9 +315,9 @@ function Fuente({ rotulo, fecha: f }) {
 }
 
 // Colores por tecnología (no por orden): iguales en el día de punta y en la composición.
-const COLOR_TEC = [["termo", "#8094ac"], ["térm", "#8094ac"], ["hidro", "#2a78d6"], ["eól", "#1baf7a"],
-  ["eol", "#1baf7a"], ["solar", "#eda100"], ["bioma", "#008300"]];
-const colorTec = (n) => COLOR_TEC.find(([p]) => n.toLowerCase().startsWith(p))?.[1] ?? "#b5c3d4";
+const COLOR_TEC = [["termo", "var(--cat-termo)"], ["térm", "var(--cat-termo)"], ["hidro", "var(--cat-1)"],
+  ["eól", "var(--cat-2)"], ["eol", "var(--cat-2)"], ["solar", "var(--cat-3)"], ["bioma", "var(--cat-4)"]];
+const colorTec = (n) => COLOR_TEC.find(([p]) => n.toLowerCase().startsWith(p))?.[1] ?? "var(--cat-otro)";
 
 // Línea para niveles (MW, %), columnas para cantidades que se acumulan en el mes (MWh, h, fallas…).
 const EN_LINEA = new Set(["MW", "%"]);
@@ -347,8 +348,8 @@ function opcionesTendencia(k, alto, mini) {
     },
     plotOptions: {
       series: { connectNulls: false, states: { inactive: { opacity: 1 } } },
-      column: { color: "#bcd4ee", borderWidth: 0, borderRadius: 3, pointPadding: 0.12, groupPadding: 0.08 },
-      line: { color: "#005db9", lineWidth: 2, marker: { enabled: false } },
+      column: { color: "var(--chart-bar)", borderWidth: 0, borderRadius: 3, pointPadding: 0.12, groupPadding: 0.08 },
+      line: { color: "var(--chart-line)", lineWidth: 2, marker: { enabled: false } },
     },
     series: [{
       name: k.nombre,
@@ -356,8 +357,8 @@ function opcionesTendencia(k, alto, mini) {
         if (i < n - 1 || t.valor == null) return t.valor;
         const parcial = t.calidad === "parcial";
         return linea
-          ? { y: t.valor, marker: { enabled: true, radius: 4, lineWidth: 2, lineColor: "#005db9", fillColor: parcial ? "#ffffff" : "#005db9" } }
-          : { y: t.valor, color: parcial ? "#8fb3dc" : "#005db9" };
+          ? { y: t.valor, marker: { enabled: true, radius: 4, lineWidth: 2, lineColor: "var(--chart-line)", fillColor: parcial ? "var(--panel)" : "var(--chart-line)" } }
+          : { y: t.valor, color: parcial ? "var(--chart-bar-parcial)" : "var(--chart-line)" };
       }),
     }],
     accessibility: { description: desc, keyboardNavigation: { enabled: !mini } },
@@ -532,7 +533,7 @@ function Secundarios({ m, ancho }) {
 // Índice del intervalo de 15 min de una hora «hh:mm».
 const intervalo = (iso) => { const [h, mi] = hora(iso).split(":").map(Number); return h * 4 + Math.floor(mi / 15); };
 
-const ETIQUETA = { enabled: true, allowOverlap: true, backgroundColor: "#ffffff", borderRadius: 4, padding: 4,
+const ETIQUETA = { enabled: true, allowOverlap: true, backgroundColor: "var(--panel)", color: "var(--ink)", borderRadius: 4, padding: 4,
   style: { textOutline: "none", fontWeight: "600" } };
 
 function opcionesDia(d) {
@@ -542,17 +543,17 @@ function opcionesDia(d) {
   const series = hfd.generacion.map((g) => ({ name: g.nombre, data: g.valores, color: colorTec(g.nombre) }));
   series.push({
     type: "line", name: "Demanda SCADA", data: hfd.demanda.map((v, i) => (i === imax
-      ? { y: v, marker: { enabled: true, radius: 5, fillColor: "#ffffff", lineColor: "#10294a", lineWidth: 2 },
+      ? { y: v, marker: { enabled: true, radius: 5, fillColor: "var(--panel)", lineColor: "var(--chart-ink)", lineWidth: 2 },
           dataLabels: { ...ETIQUETA, format: `Máx. demanda SCADA ${num(v, 0)} MW` } }
       : v)),
-    color: "#10294a", lineWidth: 2, stacking: undefined, zIndex: 5, marker: { enabled: false },
+    color: "var(--chart-ink)", lineWidth: 2, stacking: undefined, zIndex: 5, marker: { enabled: false },
   });
   if (smec) {
     const data = Array(hfd.etiquetas.length).fill(null);
     data[intervalo(smec.detalle.fecha_hora)] = smec.valor;
     series.push({
-      type: "scatter", name: "Punta SMEC", data, color: "#4a3aa7", zIndex: 6, stacking: undefined,
-      marker: { symbol: "square", radius: 6, lineColor: "#ffffff", lineWidth: 2 },
+      type: "scatter", name: "Punta SMEC", data, color: "var(--chart-punta)", zIndex: 6, stacking: undefined,
+      marker: { symbol: "square", radius: 6, lineColor: "var(--chart-ink)", lineWidth: 2 },
       dataLabels: { ...ETIQUETA, align: "right", x: -12, y: 24, format: `Punta SMEC ${num(smec.valor, 0)} MW` },
     });
   }
@@ -680,10 +681,11 @@ export default function MonitoresModule() {
     menus.forEach((m) => m.setAttribute("visibility", "hidden"));
     try {
       const { toPng } = await import("html-to-image");
-      const url = await toPng(lamina.current, {
-        pixelRatio: 2, backgroundColor: "#f3f6fa",
+      // La lámina sale siempre en tema claro, aunque la pantalla esté en oscuro.
+      const url = await conTemaClaro(() => toPng(lamina.current, {
+        pixelRatio: 2, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--page-bg").trim(),
         filter: (n) => !n.classList?.contains("mon-sin-lamina"),
-      });
+      }));
       const a = document.createElement("a");
       a.href = url;
       a.download = `monitores-${data.periodo.etiqueta}.png`;

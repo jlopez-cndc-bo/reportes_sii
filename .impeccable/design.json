@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T00:00:00Z",
+  "title": "Design System: Reportes SII (CNDC)",
+  "extensions": {
+    "colorMeta": {
+      "brand": { "role": "primary", "displayName": "Verde Azulado de Acción", "canonical": "#0a7e7e", "tonalRamp": ["#032e2e", "#054a4a", "#086565", "#0a7e7e", "#4f9a9a", "#8dbcbc", "#d8eeee", "#eef7f7"] },
+      "rail": { "role": "secondary", "displayName": "Riel Verde Azulado", "canonical": "#0b3142", "tonalRamp": ["#071f2b", "#0b3142", "#124a60", "#1d6580", "#5d8ea1", "#a9c4cd", "#dbe9ee", "#eef3f5"] },
+      "mark-amber": { "role": "tertiary", "displayName": "Ámbar de Punta", "canonical": "#f2a900", "tonalRamp": ["#5b4a00", "#8a5a00", "#c28200", "#f2a900", "#f5c240", "#f8d77f", "#fff3bf", "#fff7e0"] },
+      "bg": { "role": "neutral", "displayName": "Gris Azulado de Fondo", "canonical": "#eef3f5", "tonalRamp": ["#0c1a22", "#13262f", "#2e4650", "#4a6672", "#6f8791", "#d5e0e5", "#e6eef1", "#eef3f5"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Cifra hero", "purpose": "Cifra principal de una tarjeta de Monitores." },
+      "headline": { "displayName": "Título de pantalla", "purpose": "Título de Monitores y del panel de consulta." },
+      "title": { "displayName": "Título de sección", "purpose": "Secciones, indicadores y modales." },
+      "body": { "displayName": "Cuerpo", "purpose": "Base de la app; tablas y controles en 13px." },
+      "label": { "displayName": "Rótulo", "purpose": "Cabeceras de tabla, rótulos de bloque y grupos del riel." }
+    },
+    "shadows": [
+      { "name": "card-shadow", "value": "0 1px 2px rgba(11,49,66,.06), 0 6px 20px rgba(11,49,66,.06)", "purpose": "Tarjetas de Monitores." },
+      { "name": "shadow-md", "value": "0 8px 28px rgba(11,49,66,.2)", "purpose": "Modales." }
+    ],
+    "motion": [
+      { "name": "chevron", "value": "transform .12s ease-out", "purpose": "Giro del chevron del árbol; se anula con prefers-reduced-motion." },
+      { "name": "lamina-fade", "value": "opacity .2s", "purpose": "Lámina de periodo mientras carga; se anula con prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "monitores-2col", "value": "1200px" },
+      { "name": "apilado", "value": "920px" },
+      { "name": "una-columna", "value": "720px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botón primario", "kind": "button", "refersTo": "button-primary",
+      "description": "Acción principal de la consulta (Generar).",
+      "html": "<button class=\"ds-btn-primary\">Generar</button>",
+      "css": ".ds-btn-primary{min-height:40px;padding:0 16px;border:1px solid var(--brand);border-radius:8px;background:var(--brand);color:var(--brand-ink);font-weight:600;font-family:var(--font);cursor:pointer}.ds-btn-primary:hover{background:var(--brand-dark);border-color:var(--brand-dark)}.ds-btn-primary:focus-visible{outline:2px solid var(--brand);outline-offset:2px}"
+    },
+    {
+      "name": "Botón secundario", "kind": "button", "refersTo": "button-secondary",
+      "description": "Acción secundaria con borde de control.",
+      "html": "<button class=\"ds-btn\">Exportar</button>",
+      "css": ".ds-btn{min-height:40px;padding:0 16px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel);color:var(--brand-dark);font-weight:600;font-family:var(--font);cursor:pointer}.ds-btn:hover{border-color:var(--brand);background:var(--tint)}.ds-btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}"
+    },
+    {
+      "name": "Campo", "kind": "input", "refersTo": "field",
+      "description": "Campo de fecha o texto del panel de consulta.",
+      "html": "<label class=\"ds-field\"><span>Desde</span><input value=\"2026-12-01\"></label>",
+      "css": ".ds-field{display:block;font-size:13px;color:var(--muted);font-family:var(--font)}.ds-field span{display:block;margin-bottom:4px}.ds-field input{width:100%;height:34px;padding:0 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}.ds-field input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}"
+    },
+    {
+      "name": "Segmentado", "kind": "chip", "refersTo": "pill-btn",
+      "description": "Selector de opción única; el activo va en verde azulado.",
+      "html": "<div class=\"ds-seg\"><button class=\"on\">Mes</button><button>Año</button></div>",
+      "css": ".ds-seg{display:inline-flex;padding:2px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel)}.ds-seg button{min-height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--ink);font:13px var(--font);cursor:pointer}.ds-seg button:hover{color:var(--brand-dark)}.ds-seg .on{background:var(--brand);color:var(--brand-ink);font-weight:600}"
+    },
+    {
+      "name": "Módulo del riel", "kind": "nav", "refersTo": "rail-module-active",
+      "description": "Módulo activo y reposo sobre el riel verde azulado, con punto ámbar en el reporte activo.",
+      "html": "<nav class=\"ds-rail\"><button class=\"ds-mod on\">Monitores</button><button class=\"ds-mod\">SMEC <span class=\"b\">beta</span></button><button class=\"ds-rep\">Potencia por hora</button></nav>",
+      "css": ".ds-rail{width:232px;padding:18px 12px;background:var(--rail);color:var(--rail-ink);font-family:var(--font);display:flex;flex-direction:column;gap:2px}.ds-mod{display:flex;gap:8px;min-height:36px;padding:6px 12px;border:0;border-radius:8px;background:transparent;color:var(--rail-ink);font:500 14px var(--font);text-align:left;cursor:pointer}.ds-mod:hover{background:var(--rail-line)}.ds-mod.on{background:var(--brand);color:var(--brand-ink);font-weight:700}.ds-mod .b{font-size:11px;font-weight:600;color:var(--mark)}.ds-rep{position:relative;min-height:32px;padding:4px 12px 4px 26px;border:0;border-radius:8px;background:var(--rail-hover);color:#fff;font:600 14px var(--font);text-align:left}.ds-rep::before{content:\"\";position:absolute;left:11px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--mark)}"
+    },
+    {
+      "name": "Tarjeta de indicador", "kind": "card", "refersTo": "card",
+      "description": "Cifra hero con unidad, chip de variación y borde fino.",
+      "html": "<div class=\"ds-card\"><h3>Demanda máxima</h3><div class=\"v\">1.642,3 <span>MW</span></div><span class=\"chip\">+3,2% vs. mes anterior</span></div>",
+      "css": ".ds-card{display:flex;flex-direction:column;gap:6px;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--card-shadow);font-family:var(--font);color:var(--ink)}.ds-card h3{margin:0;font-size:16px;font-weight:600;color:var(--brand-dark)}.ds-card .v{font-size:42px;font-weight:700;line-height:1.05;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.ds-card .v span{font-size:15px;font-weight:500;color:var(--muted)}.ds-card .chip{align-self:flex-start;padding:2px 10px;border-radius:999px;font-size:12px;font-variant-numeric:tabular-nums;background:var(--good-bg);color:var(--good-ink)}"
+    },
+    {
+      "name": "Tabla de resultados", "kind": "custom", "refersTo": "table-head",
+      "description": "Cabecera sobre tinte con borde de 2px verde azulado, números tabulares a la derecha.",
+      "html": "<div class=\"ds-tbl\"><table><thead><tr><th>Central</th><th>MW</th></tr></thead><tbody><tr><td>Corani</td><td class=\"n\">54,2</td></tr><tr><td>Guaracachi</td><td class=\"n z\">0,0</td></tr></tbody></table></div>",
+      "css": ".ds-tbl{border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden;font-family:var(--font)}.ds-tbl table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}.ds-tbl th,.ds-tbl td{padding:6px 9px;text-align:left;border-bottom:1px solid var(--line-soft);border-right:1px solid var(--line-soft)}.ds-tbl th{background:var(--tint);font-weight:600;border-bottom:2px solid var(--brand)}.ds-tbl td.n{text-align:right}.ds-tbl td.z{color:var(--muted-soft)}.ds-tbl tbody tr:hover td{background:var(--tint)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Operador de red",
+    "overview": "Un informe institucional de operador de red. El verde azulado profundo del riel ordena la navegación; el resto es una superficie gris azulada con tarjetas blancas de borde fino, donde la cifra correcta, su variación, su fuente y su fecha son lo primero. Es una herramienta de lectura diaria para ingenieros del CNDC y para Gerencia: densa pero calmada, sin decoración que compita con el dato.",
+    "keyCharacteristics": [
+      "Riel de navegación verde azulado de 232 px, el ancla visual de toda la app.",
+      "Tres columnas: riel, panel de consulta (328 px) y resultados.",
+      "Cifras en peso 700 con la unidad en gris y números tabulares.",
+      "Bordes de controles con contraste mínimo 3:1; texto 4,5:1 o más.",
+      "Tema por atributo data-theme en <html>; todo color sale de variables CSS."
+    ],
+    "rules": [
+      { "name": "The Ámbar de Punta Rule", "body": "El ámbar #f2a900 marca la punta o el máximo. Excepciones aceptadas: etiqueta «beta», punto de Oracle y punto del reporte activo, todas pequeñas y sobre el riel. Ningún relleno, botón ni texto corrido va en ámbar.", "section": "colors" },
+      { "name": "The Variable Rule", "body": "Ningún componente fija un hex; todo pasa por var(--…). Highcharts resuelve las variables al crear el gráfico y se rehace al cambiar data-theme.", "section": "colors" },
+      { "name": "The Cifra Rule", "body": "Toda cifra lleva tabular-nums, peso 600 o 700, y su unidad en gris, más chica y en peso 500.", "section": "typography" },
+      { "name": "The Borde Primero Rule", "body": "Una superficie se separa del fondo con un borde de 1px y, a lo sumo, la sombra de tarjeta. Sin sombras duras ni desplazadas.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do usar siempre var(--…) para color; añadir un rol nuevo en :root y en :root[data-theme=\"dark\"] a la vez.",
+      "Do reservar el ámbar #f2a900 para la punta/máximo y las tres excepciones aceptadas (etiqueta «beta», punto de Oracle, punto del reporte activo).",
+      "Do mantener radios de 8px en botones y campos, 6px en controles pequeños y 12px en tarjetas.",
+      "Do mostrar cada cifra con su unidad en gris, números tabulares y su fuente y fecha cerca.",
+      "Do conservar el contraste: texto 4,5:1 o más, bordes de controles 3:1 o más, en ambos temas.",
+      "Do respetar prefers-reduced-motion en toda transición o animación."
+    ],
+    "donts": [
+      "Don't usar ámbar como relleno, botón o texto corrido, ni como color de serie fuera de la punta.",
+      "Don't pasar un hex a Highcharts sin pasar por var(--…); no entiende var() por sí mismo y HChart lo resuelve al crear el gráfico.",
+      "Don't ciclar los colores categóricos; siguen a la serie o a la tecnología.",
+      "Don't añadir sombras duras o desplazadas, ni más de una familia tipográfica.",
+      "Don't indicar un estado sólo con color; acompáñalo de texto o glifo (como el * de celda corregida).",
+      "Don't volver a un tablero gris con acento azul genérico."
+    ]
+  }
+}

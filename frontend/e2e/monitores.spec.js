@@ -54,3 +54,25 @@ test("descarga la lámina PNG de los indicadores", async ({ page }) => {
   expect(png.subarray(1, 4).toString()).toBe("PNG");
   expect(png.length).toBeGreaterThan(50_000);
 });
+
+test("el tema oscuro se activa, se recuerda al recargar y rehace los gráficos", async ({ page }) => {
+  const tema = () => page.evaluate(() => document.documentElement.dataset.theme);
+  expect(await tema()).toBe("light");
+  await page.getByRole("button", { name: "Tema oscuro" }).click();
+  expect(await tema()).toBe("dark");
+  await page.reload();
+  // El script de index.html lo aplica antes de que React monte (sin destello).
+  expect(await tema()).toBe("dark");
+  await expect(page.getByRole("button", { name: "Tema claro" })).toBeVisible();
+  await expect(page.locator(".mon-lamina .highcharts-root").first()).toBeVisible();
+});
+
+test("con tema oscuro la lámina se descarga igual y la pantalla vuelve a oscuro", async ({ page }) => {
+  await page.getByRole("button", { name: "Tema oscuro" }).click();
+  await expect(page.locator(".mon-lamina .highcharts-root").first()).toBeVisible();
+  const descarga = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Descargar lámina PNG de los indicadores" }).click();
+  const archivo = await descarga;
+  expect(readFileSync(await archivo.path()).length).toBeGreaterThan(50_000);
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+});

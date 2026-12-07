@@ -8,6 +8,12 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180x180.png" />
     <title>Reportes CNDC</title>
+    <script>
+      // Tema antes del primer pintado (evita el destello): sólo la elección guardada; por defecto, claro.
+      try {
+        document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("ui.tema")) === "dark" ? "dark" : "light";
+      } catch (e) { /* sin storage: tema claro por defecto */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

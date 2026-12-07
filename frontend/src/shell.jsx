@@ -6,6 +6,7 @@ import { createContext, useContext } from "react";
 import cndcLogo from "./assets/cndc-logo-azul.png";
 import { Chevrons, Help } from "./icons";
 import { tieneTotales } from "./numFormat";
+import { useTema } from "./tema";
 
 export const ShellContext = createContext(null);
 const useShell = () => useContext(ShellContext);
@@ -25,6 +26,7 @@ export function Rail({ grupos, reports, activeId, onPick }) {
   const mod = sh.modulos.find((m) => m.id === sh.modulo);
   const active = reports.find((r) => r.id === activeId);
   const oracleOk = sh.health && sh.health.oracle === "conectado";
+  const [tema, alternarTema] = useTema();
 
   if (!sh.railOpen) {
     return (
@@ -74,7 +76,12 @@ export function Rail({ grupos, reports, activeId, onPick }) {
           <span className="oracle-dot" aria-hidden="true" />
           Oracle {sh.health ? sh.health.oracle : "…"}
         </span>
-        <button type="button" className="pill-btn" onClick={sh.openHelp}>Guía rápida</button>
+        <div className="rail-btns">
+          <button type="button" className="pill-btn" onClick={sh.openHelp}>Guía rápida</button>
+          <button type="button" className="pill-btn" onClick={alternarTema}>
+            {tema === "dark" ? "Tema claro" : "Tema oscuro"}
+          </button>
+        </div>
       </div>
     </nav>
   );

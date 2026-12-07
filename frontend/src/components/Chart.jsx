@@ -6,13 +6,13 @@ import { formatNumber } from "../numFormat";
 // Paleta categórica validada (CVD ΔE 24.2 sobre blanco); el orden de los
 // slots es fijo — los colores siguen al orden de las series, nunca se ciclan.
 export const CHART_COLORS = [
-  "#2a78d6", "#1baf7a", "#eda100", "#008300",
-  "#4a3aa7", "#e34948", "#e87ba4", "#eb6834",
+  "var(--cat-1)", "var(--cat-2)", "var(--cat-3)", "var(--cat-4)",
+  "var(--cat-5)", "var(--cat-6)", "var(--cat-7)", "var(--cat-8)",
 ];
 
 // El ancho del viewBox sigue al ancho real (texto a 11 px reales en cualquier columna).
 const M0 = { top: 16, bottom: 30, left: 70 };
-const INK_MUTED = "#898781", GRID = "#e1e0d9", BASELINE = "#c3c2b7";
+const INK_MUTED = "var(--muted)", GRID = "var(--line)", BASELINE = "var(--line-strong)";
 
 function niceTicks(min, max, n = 5) {
   const span = max - min || 1;
@@ -124,7 +124,7 @@ export default function Chart({ series, labels, unit, omitidas }) {
             {conMarcadores && s.values.map((v, i) =>
               typeof v === "number" ? (
                 <circle key={i} cx={x(i)} cy={y(v)} r="4"
-                  fill={CHART_COLORS[si]} stroke="#fff" strokeWidth="2" />
+                  fill={CHART_COLORS[si]} stroke="var(--panel)" strokeWidth="2" />
               ) : null)}
             {/* Etiqueta directa al final (sólo con pocas series) */}
             {rotuloFinal && (() => {
@@ -133,7 +133,7 @@ export default function Chart({ series, labels, unit, omitidas }) {
               if (last < 0) return null;
               return (
                 <text x={x(last) + 7} y={y(s.values[last]) + 4} fontSize="11"
-                  fill="#52514e" fontWeight="600">{s.name}</text>
+                  fill="var(--ink-soft)" fontWeight="600">{s.name}</text>
               );
             })()}
           </g>
@@ -145,18 +145,18 @@ export default function Chart({ series, labels, unit, omitidas }) {
               stroke={BASELINE} strokeDasharray="3 3" />
             {tip && tip.length > 0 && (
               <g transform={`translate(${tipX},${M.top + 4})`}>
-                <rect width={tipW} height={tipH} rx="6" fill="#fff"
+                <rect width={tipW} height={tipH} rx="6" fill="var(--panel)"
                   stroke={GRID} filter="drop-shadow(0 1px 3px rgba(0,0,0,.15))" />
-                <text x="10" y="15" fontSize="11" fontWeight="700" fill="#0b0b0b">
+                <text x="10" y="15" fontSize="11" fontWeight="700" fill="var(--ink)">
                   {labels[hover]}
                 </text>
                 {tip.map((t, k) => (
                   <g key={t.name} transform={`translate(10,${28 + k * 16})`}>
                     <rect width="9" height="9" y="-8" rx="2" fill={t.color} />
-                    <text x="14" fontSize="11" fill="#52514e">
+                    <text x="14" fontSize="11" fill="var(--ink-soft)">
                       {t.name.length > 20 ? t.name.slice(0, 19) + "…" : t.name}
                     </text>
-                    <text x={tipW - 20} fontSize="11" textAnchor="end" fill="#0b0b0b"
+                    <text x={tipW - 20} fontSize="11" textAnchor="end" fill="var(--ink)"
                       fontVariant="tabular-nums">{t.txt}</text>
                   </g>
                 ))}
