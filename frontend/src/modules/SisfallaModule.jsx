@@ -62,7 +62,7 @@ export default function SisfallaModule() {
   // sentido junto a un código de falla puntual (ya es un único resultado).
   const gestionActiva = !!(activeReport.gestionExcluyeFecha && opt.gestion && !filtros.codFalla);
 
-  const hayFiltros = !!(filtros.codFalla || filtros.agente || filtros.desde || filtros.hasta || opt.gestion);
+  const hayFiltros = !!(filtros.codFalla || (activeReport.campos?.agente && filtros.agente) || filtros.desde || filtros.hasta || opt.gestion);
   const puedeGenerar = !running;
   const estadoFiltro = activeReport.sinFiltros
     ? "Sin filtros: trae todo"
@@ -70,7 +70,7 @@ export default function SisfallaModule() {
 
   // Con el combo, el agente es una sigla y se filtra exacto; con el texto de respaldo, no.
   const buildBody = () => activeReport.buildBody
-    ? activeReport.buildBody({ ...filtros, agenteExacto: !agentesError }, opt) : {};
+    ? activeReport.buildBody({ ...filtros, agente: activeReport.campos?.agente ? filtros.agente : "", agenteExacto: !agentesError }, opt) : {};
 
   const generar = async () => {
     setRunning(true); setError(null); setResult(null);
