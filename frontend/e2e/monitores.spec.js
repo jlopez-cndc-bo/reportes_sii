@@ -58,21 +58,35 @@ test("descarga la lámina PNG de los indicadores", async ({ page }) => {
 test("el tema oscuro se activa, se recuerda al recargar y rehace los gráficos", async ({ page }) => {
   const tema = () => page.evaluate(() => document.documentElement.dataset.theme);
   expect(await tema()).toBe("light");
-  await page.getByRole("button", { name: "Tema oscuro" }).click();
+  await page.getByRole("checkbox", { name: "Modo oscuro" }).check();
   expect(await tema()).toBe("dark");
   await page.reload();
   // El script de index.html lo aplica antes de que React monte (sin destello).
   expect(await tema()).toBe("dark");
-  await expect(page.getByRole("button", { name: "Tema claro" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Modo oscuro" })).toBeChecked();
   await expect(page.locator(".mon-lamina .highcharts-root").first()).toBeVisible();
 });
 
 test("con tema oscuro la lámina se descarga igual y la pantalla vuelve a oscuro", async ({ page }) => {
-  await page.getByRole("button", { name: "Tema oscuro" }).click();
+  await page.getByRole("checkbox", { name: "Modo oscuro" }).check();
   await expect(page.locator(".mon-lamina .highcharts-root").first()).toBeVisible();
   const descarga = page.waitForEvent("download");
   await page.getByRole("button", { name: "Descargar lámina PNG de los indicadores" }).click();
   const archivo = await descarga;
   expect(readFileSync(await archivo.path()).length).toBeGreaterThan(50_000);
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+});
+
+test("la paleta coral se activa, se recuerda y combina con el tema oscuro", async ({ page }) => {
+  const attr = (n) => page.evaluate((k) => document.documentElement.dataset[k] ?? null, n);
+  expect(await attr("paleta")).toBeNull();
+  await page.getByRole("combobox", { name: "Paleta" }).selectOption("coral");
+  expect(await attr("paleta")).toBe("coral");
+  await page.reload();
+  expect(await attr("paleta")).toBe("coral");
+  await page.getByRole("checkbox", { name: "Modo oscuro" }).check();
+  const brand = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--brand").trim());
+  expect(brand).toBe("#fb8a5c");
+  await page.getByRole("combobox", { name: "Paleta" }).selectOption("teal");
+  expect(await attr("paleta")).toBeNull();
 });

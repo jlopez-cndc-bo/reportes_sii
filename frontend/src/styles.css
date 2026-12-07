@@ -111,6 +111,28 @@
   --rail-line: #17394a;
 }
 
+/* Paleta alternativa «Grafito y coral» (data-paleta="coral"): sólo cambia color, nada de forma ni tipografía. */
+:root[data-paleta="coral"]:not([data-theme="dark"]) {
+  --bg: #f4f4f2; --tint: #ecece9; --tint-strong: #e0dfdb;
+  --ink: #1b1f22; --muted: #585d61; --muted-soft: #565b5f; --ink-soft: #3a4044; --num: #1b1f22;
+  --line: #dcdcd8; --line-soft: #ecece9; --line-strong: #85898c;
+  --brand: #b83a09; --brand-dark: #9a3412; --accent: #b83a09; --accent-soft: #fbe6dc;
+  --chart-line: #b83a09; --chart-bar: #c2703f; --chart-bar-parcial: #9a3412; --chart-ink: #1f2428;
+  --overlay: rgba(31, 36, 40, .5); --shadow-md: 0 8px 28px rgba(31, 36, 40, .2);
+  --page-bg: #f4f4f2; --card-shadow: 0 1px 2px rgba(31, 36, 40, .06), 0 6px 20px rgba(31, 36, 40, .06);
+  --neutral-bg: #ececea;
+  --rail: #1f2428; --rail-ink: #e6e8ea; --rail-muted: #adb3b8; --rail-hover: #333a40; --rail-line: #3a4147;
+}
+:root[data-paleta="coral"][data-theme="dark"] {
+  --bg: #151718; --tint: #1a1d1f; --tint-strong: #272b2e; --panel: #1e2224;
+  --ink: #eeeeec; --muted: #a8adb1; --muted-soft: #9a9fa3; --ink-soft: #cfd3d6; --num: #eeeeec;
+  --line: #33383b; --line-soft: #272b2e; --line-strong: #6f757a;
+  --brand: #fb8a5c; --brand-dark: #e8703f; --brand-ink: #1a0c05; --accent: #fb8a5c; --accent-soft: #3a2218;
+  --chart-line: #fb8a5c; --chart-bar: #c27a52; --chart-bar-parcial: #e8703f; --chart-ink: #eeeeec;
+  --page-bg: #151718; --neutral-bg: #272b2e;
+  --rail: #101213; --rail-ink: #e6e8ea; --rail-muted: #9aa0a5; --rail-hover: #262b2e; --rail-line: #2a2f32;
+}
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.35; }
@@ -172,6 +194,10 @@ button:disabled { cursor: not-allowed; }
 }
 .rail-foot .oracle { flex-basis: 100%; }
 .rail-btns { display: flex; gap: 8px; }
+.rail-tema { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; white-space: nowrap; font-size: 13px; color: var(--rail-ink); }
+.rail-tema label { display: inline-flex; align-items: center; gap: 6px; }
+.rail-tema select { height: 28px; padding: 0 6px; border: 1px solid var(--rail-muted); border-radius: 6px; background: var(--rail-hover); color: var(--rail-ink); font: inherit; }
+.rail-tema input { accent-color: var(--mark); width: 16px; height: 16px; }
 .oracle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--rail-ink); }
 .oracle-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mark); }
 .oracle--ok .oracle-dot { background: #4fd1a1; }

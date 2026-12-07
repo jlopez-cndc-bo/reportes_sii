@@ -5,10 +5,11 @@ import { useSyncExternalStore } from "react";
 const html = document.documentElement;
 const suscribir = (cb) => {
   const o = new MutationObserver(cb);
-  o.observe(html, { attributes: true, attributeFilter: ["data-theme"] });
+  o.observe(html, { attributes: true, attributeFilter: ["data-theme", "data-paleta"] });
   return () => o.disconnect();
 };
 const leer = () => (html.dataset.theme === "dark" ? "dark" : "light");
+const leerPaleta = () => (html.dataset.paleta === "coral" ? "coral" : "teal");
 
 export function useTema() {
   const tema = useSyncExternalStore(suscribir, leer);
@@ -18,6 +19,16 @@ export function useTema() {
     try { localStorage.setItem("ui.tema", JSON.stringify(nuevo)); } catch { /* no se recuerda */ }
   };
   return [tema, alternar];
+}
+
+// Paleta de color: "teal" (por defecto, sin atributo) o "coral" (Grafito y coral). Independiente del tema claro/oscuro.
+export function usePaleta() {
+  const paleta = useSyncExternalStore(suscribir, leerPaleta);
+  const cambiar = (nueva) => {
+    if (nueva === "coral") html.dataset.paleta = "coral"; else delete html.dataset.paleta;
+    try { localStorage.setItem("ui.paleta", JSON.stringify(nueva)); } catch { /* no se recuerda */ }
+  };
+  return [paleta, cambiar];
 }
 
 // Corre `fn` con el tema claro (para descargas que se pegan en informes) y restaura el tema después.

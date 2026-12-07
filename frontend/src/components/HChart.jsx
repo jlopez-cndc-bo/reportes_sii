@@ -33,7 +33,7 @@ const TEMA = {
     },
     buttons: {
       contextButton: {
-        symbolStroke: "var(--ink)",
+        symbolStroke: "var(--ink)", y: -14,
         theme: { fill: "var(--panel)", stroke: "var(--line-strong)", states: { hover: { fill: "var(--tint)", stroke: "var(--line-strong)" } } },
       },
     },
@@ -53,17 +53,18 @@ function resolver(v, cs) {
 
 // Cambio de tema (atributo data-theme en <html>) → rehacer el gráfico.
 function useTema() {
-  const [t, setT] = useState(() => document.documentElement.dataset.theme);
+  const clave = () => `${document.documentElement.dataset.theme}/${document.documentElement.dataset.paleta}`;
+  const [t, setT] = useState(clave);
   useEffect(() => {
-    const o = new MutationObserver(() => setT(document.documentElement.dataset.theme));
-    o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const o = new MutationObserver(() => setT(clave()));
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-paleta"] });
     return () => o.disconnect();
   }, []);
   return t;
 }
 
 Highcharts.setOptions({
-  chart: { backgroundColor: "transparent", animation: false, spacing: [8, 4, 8, 4] },
+  chart: { backgroundColor: "transparent", animation: false, spacing: [34, 4, 8, 4] },
   title: { text: undefined },
   credits: { enabled: false },
   legend: { enabled: false },

@@ -6,7 +6,7 @@ import { createContext, useContext } from "react";
 import cndcLogo from "./assets/cndc-logo-azul.png";
 import { Chevrons, Help } from "./icons";
 import { tieneTotales } from "./numFormat";
-import { useTema } from "./tema";
+import { usePaleta, useTema } from "./tema";
 
 export const ShellContext = createContext(null);
 const useShell = () => useContext(ShellContext);
@@ -27,6 +27,7 @@ export function Rail({ grupos, reports, activeId, onPick }) {
   const active = reports.find((r) => r.id === activeId);
   const oracleOk = sh.health && sh.health.oracle === "conectado";
   const [tema, alternarTema] = useTema();
+  const [paleta, cambiarPaleta] = usePaleta();
 
   if (!sh.railOpen) {
     return (
@@ -78,9 +79,17 @@ export function Rail({ grupos, reports, activeId, onPick }) {
         </span>
         <div className="rail-btns">
           <button type="button" className="pill-btn" onClick={sh.openHelp}>Guía rápida</button>
-          <button type="button" className="pill-btn" onClick={alternarTema}>
-            {tema === "dark" ? "Tema claro" : "Tema oscuro"}
-          </button>
+        </div>
+        <div className="rail-tema">
+          <label>Paleta
+            <select value={paleta} onChange={(e) => cambiarPaleta(e.target.value)}>
+              <option value="teal">Actual</option>
+              <option value="coral">Grafito</option>
+            </select>
+          </label>
+          <label className="rail-oscuro">
+            <input type="checkbox" checked={tema === "dark"} onChange={alternarTema} /> Modo oscuro
+          </label>
         </div>
       </div>
     </nav>
