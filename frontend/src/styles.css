@@ -189,12 +189,11 @@ button:disabled { cursor: not-allowed; }
   border-radius: 50%; background: var(--mark);
 }
 .rail-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 6px; flex-wrap: wrap;
   padding: 12px 8px 0; border-top: 1px solid var(--rail-line);
 }
-.rail-foot .oracle { flex-basis: 100%; }
 .rail-btns { display: flex; gap: 8px; }
-.rail-tema { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; white-space: nowrap; font-size: 13px; color: var(--rail-ink); }
+.rail-tema { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: 13px; color: var(--rail-ink); }
 .rail-tema label { display: inline-flex; align-items: center; gap: 6px; }
 .rail-tema select { height: 28px; padding: 0 6px; border: 1px solid var(--rail-muted); border-radius: 6px; background: var(--rail-hover); color: var(--rail-ink); font: inherit; }
 .rail-tema input { accent-color: var(--mark); width: 16px; height: 16px; }

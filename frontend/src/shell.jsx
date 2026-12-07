@@ -78,17 +78,15 @@ export function Rail({ grupos, reports, activeId, onPick }) {
           Oracle {sh.health ? sh.health.oracle : "…"}
         </span>
         <div className="rail-btns">
-          <button type="button" className="pill-btn" onClick={sh.openHelp}>Guía rápida</button>
+          <button type="button" className="pill-btn" onClick={sh.openHelp} aria-label="Guía rápida" title="Guía rápida">Guía</button>
         </div>
         <div className="rail-tema">
-          <label>Paleta
-            <select value={paleta} onChange={(e) => cambiarPaleta(e.target.value)}>
-              <option value="teal">Actual</option>
-              <option value="coral">Grafito</option>
-            </select>
-          </label>
-          <label className="rail-oscuro">
-            <input type="checkbox" checked={tema === "dark"} onChange={alternarTema} /> Modo oscuro
+          <select aria-label="Paleta" value={paleta} onChange={(e) => cambiarPaleta(e.target.value)}>
+            <option value="teal">Petróleo</option>
+            <option value="coral">Grafito</option>
+          </select>
+          <label className="rail-oscuro" title="Modo oscuro">
+            <input type="checkbox" aria-label="Modo oscuro" checked={tema === "dark"} onChange={alternarTema} /> Oscuro
           </label>
         </div>
       </div>
