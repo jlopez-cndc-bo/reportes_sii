@@ -1,14 +1,18 @@
-"""index.html se revalida siempre; los assets con hash no se tocan."""
-from fastapi.testclient import TestClient
+"""index.html se revalida siempre; el resto (assets con hash) no se toca."""
+import asyncio
+from types import SimpleNamespace
 
-from app.main import _DIST, app
+from app.main import index_sin_cache
+
+
+def _cabeceras(path):
+    async def siguiente(_):
+        return SimpleNamespace(headers={})
+    req = SimpleNamespace(url=SimpleNamespace(path=path))
+    return asyncio.run(index_sin_cache(req, siguiente)).headers
 
 
 def test_index_sin_cache_y_assets_intactos():
-    if not _DIST.is_dir():
-        return  # sin build del frontend no se sirve nada
-    c = TestClient(app)
-    assert c.get("/").headers["cache-control"] == "no-cache"
-    assert c.get("/index.html").headers["cache-control"] == "no-cache"
-    asset = next((_DIST / "assets").glob("*.js")).name
-    assert c.get(f"/assets/{asset}").headers.get("cache-control") != "no-cache"
+    assert _cabeceras("/")["Cache-Control"] == "no-cache"
+    assert _cabeceras("/index.html")["Cache-Control"] == "no-cache"
+    assert "Cache-Control" not in _cabeceras("/assets/index-abc123.js")

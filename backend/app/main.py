@@ -101,16 +101,17 @@ def health():
     return {"status": "ok", "oracle": "conectado" if pool_ready() else "sin configurar"}
 
 
+async def index_sin_cache(request, call_next):
+    """Los assets llevan hash en el nombre; index.html no: el navegador lo revalida en cada carga
+    para no pedir chunks viejos (404) después de un despliegue."""
+    resp = await call_next(request)
+    if request.url.path in ("/", "/index.html"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 # Servir el frontend compilado (web/frontend/dist) si existe: una sola URL.
 _DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if _DIST.is_dir():
-    # Los assets llevan hash en el nombre; index.html no: que el navegador lo revalide en cada carga
-    # para no pedir chunks viejos (404) después de un despliegue.
-    @app.middleware("http")
-    async def index_sin_cache(request, call_next):
-        resp = await call_next(request)
-        if request.url.path in ("/", "/index.html"):
-            resp.headers["Cache-Control"] = "no-cache"
-        return resp
-
+    app.middleware("http")(index_sin_cache)
     app.mount("/", StaticFiles(directory=str(_DIST), html=True), name="frontend")
