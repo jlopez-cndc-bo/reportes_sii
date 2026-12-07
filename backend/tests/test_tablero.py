@@ -176,3 +176,13 @@ def test_dia_rechaza_fecha_futura_o_mal_escrita():
         S.dia("2999-01-01")
     with pytest.raises(ValueError):
         S.dia("20-11-2026")
+
+
+def test_ultimo_intervalo_completo_ignora_el_recien_cargado():
+    # 4 departamentos con dato hasta el intervalo 2; el 3 llegó con 1 solo (suma ~0).
+    cuentas = [4, 4, 4, 1, 0]
+    con = [0, 1, 2, 3]
+    assert F._ultimo_completo(cuentas, con, 0.9) == 2
+    assert F._ultimo_completo(cuentas, con, 0.2) == 3          # umbral configurable
+    assert F._ultimo_completo([4, 4, 4], [0, 1, 2], 0.9) == 2   # todo completo: el último
+    assert F._ultimo_completo([1, 1, 0], [0, 1], 1.0) == 1      # día con 1 solo depto

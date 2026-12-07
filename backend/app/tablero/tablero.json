@@ -88,6 +88,7 @@
   "limites": {
     "hfd_congelada_lecturas": 8,
     "hfd_atrasado_min": 30,
+    "hfd_cobertura_minima": 0.9,
     "smec_atrasado_dias": 2,
     "pef_aviso_dias": 30
   }

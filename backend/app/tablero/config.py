@@ -62,6 +62,7 @@ class Inicio(BaseModel):
 class Limites(BaseModel):
     hfd_congelada_lecturas: int
     hfd_atrasado_min: int
+    hfd_cobertura_minima: float = 0.9  # fracción de departamentos con dato para dar un intervalo por completo
     smec_atrasado_dias: int
     pef_aviso_dias: int
 

@@ -194,7 +194,7 @@ def dia(fecha_txt: str | None) -> dict[str, Any]:
               min(datetime.combine(d + timedelta(days=1), datetime.min.time()), now), "")
 
     def calc():
-        f_hfd = _pool.submit(F.hfd_dia, d)
+        f_hfd = _pool.submit(F.hfd_dia, d, cargar().limites.hfd_cobertura_minima)
         f_punta = _pool.submit(F.smec_potencia_punta, r)
         f_ener = _pool.submit(F.smec_demanda_energia, r)
         f_ind = _pool.submit(F.unidades_indisponibles, now) if hoy else _pool.submit(F.indisponibles_dia, d, now)

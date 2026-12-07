@@ -375,7 +375,15 @@ def hfd_ahora(hoy: date, congelada_n: int) -> dict[str, Any] | None:
     return None
 
 
-def hfd_dia(dia: date) -> dict[str, Any] | None:
+def _ultimo_completo(cuentas: list[int], con: list[int], minimo: float) -> int:
+    """Último intervalo con datos cuya cobertura (departamentos con dato) alcanza `minimo` ×
+    el máximo del día. El que acaba de llegar suele traer pocos departamentos y su suma engaña."""
+    tope = max(cuentas, default=0)
+    ok = [i for i in con if cuentas[i] >= minimo * tope]
+    return ok[-1] if ok else con[-1]
+
+
+def hfd_dia(dia: date, cobertura_min: float = 0.9) -> dict[str, Any] | None:
     """Curvas del día (96 intervalos): demanda del SIN = suma de departamentos, y generación
     por fuente sin Exportación. Ambas HFD operativo: no se mezclan con SMEC."""
     filas_dem = [f for f in C.demanda_departamento(dia)["rows"] if f["_nivel"] == 0]
@@ -390,13 +398,15 @@ def hfd_dia(dia: date) -> dict[str, Any] | None:
 
     imax = max(con, key=lambda i: demanda[i])
     imin = min(con, key=lambda i: demanda[i])
+    cuentas = [sum(1 for f in filas_dem if f.get(p) is not None) for p in C._P]
+    actual = _ultimo_completo(cuentas, con, cobertura_min)
     return {
         "etiquetas": [C.R.etiqueta_intervalo(i) for i in range(96)],
         "demanda": demanda,
         "generacion": [{"nombre": f["nombre"], "valores": [f.get(p) for p in C._P]} for f in filas_gen],
         "maxima": {"mw": demanda[imax], "hora": hora(imax)},
         "minima": {"mw": demanda[imin], "hora": hora(imin)},
-        "ultima": {"mw": demanda[con[-1]], "hora": hora(con[-1])},
+        "ultima": {"mw": demanda[actual], "hora": hora(actual)},
         "intervalos": len(con),
         "fecha_dato": hora(con[-1]),
     }
