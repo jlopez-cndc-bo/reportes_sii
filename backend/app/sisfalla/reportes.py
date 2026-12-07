@@ -181,9 +181,9 @@ def detalle_informes(
         LEFT JOIN P_GF_DEF_OPERACION def ON def.ID_OPERACION = o.ID_OPERACION
         LEFT JOIN F_SEC_LOG l ON l.COD_SEC_LOG = o.SEC_LOG
         LEFT JOIN {personas_source()} p ON p.PK_COD_PERSONA = o.PK_COD_ORIGEN_INFORME
-        WHERE 1 = 1
+        WHERE o.PK_COD_FALLA IN (SELECT s.PK_COD_FALLA FROM {CNDC_FINAL_SUBQUERY} s)
     """
-    params: dict[str, Any] = {}
+    params: dict[str, Any] = cndc_final_binds()
     gestion_full = None
     if gestion and cod_falla is None:
         gestion_full = gestion + 2000 if gestion < 100 else gestion
@@ -204,8 +204,8 @@ def detalle_informes(
         sql = _agregar_filtro(sql, params, "l.FECHA_TRANSACCION >= :desde", "desde", desde)
     if hasta:
         sql = _agregar_filtro_hasta(sql, params, "l.FECHA_TRANSACCION < :hasta", hasta)
-    # F_GF_OPERACION no tiene el subquery de "informes finales CNDC" que
-    # acota a los demás reportes de este módulo — sin límite trae 185k+ filas.
+    # Sólo fallas con informe FINAL/RECTIFICATORIO del CNDC ya emitido (como los demás reportes de
+    # detalle). Se conserva el límite: F_GF_OPERACION completa trae 185k+ filas.
     sql += " ORDER BY l.FECHA_TRANSACCION DESC, o.PK_COD_FALLA DESC"
     sql, _ = limitar_top_n(sql, limite, MAX_LIMITE)
 

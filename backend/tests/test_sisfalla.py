@@ -183,3 +183,18 @@ def test_ultima_por_tipo_detalle_informes():
                              fila("ELABORA", 9, 260295), fila("ELABORA", 8)])
     assert [(r["codFalla"], r["tipoOperacion"], r["fechaTransaccion"].hour) for r in rows] == [
         (260297, "TERMINA", 14), (260297, "ELABORA", 12), (260295, "ELABORA", 9)]
+
+
+def test_detalle_informes_solo_fallas_con_final_cndc(monkeypatch):
+    capturado = {}
+
+    def fake_query(sql, params):
+        capturado["sql"] = sql
+        capturado["params"] = params
+        return []
+
+    monkeypatch.setattr(R, "query", fake_query)
+    monkeypatch.setattr(R, "cndc_final_binds", lambda: {"cf_cndc": 1})
+    R.detalle_informes(cod_falla=None, agente=None, desde=None, hasta=None, gestion=None)
+    assert "F_GF_INFORMEFALLA" in capturado["sql"] and "o.PK_COD_FALLA IN" in capturado["sql"]
+    assert capturado["params"]["cf_cndc"] == 1
