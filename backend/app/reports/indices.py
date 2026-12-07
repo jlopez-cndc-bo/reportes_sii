@@ -19,6 +19,7 @@ solo arranque. Arranque exitoso = ingreso a normal o limitada viniendo de parada
 
 Las causas que clasifican una forzada (salida forzada o arranque fallido) están en indices.json.
 """
+import itertools
 import json
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
@@ -82,7 +83,7 @@ def linea_de_tiempo(segs: list[dict]) -> list[dict]:
     out: list[dict] = []
     activos: list[dict] = []
     j = 0
-    for a, b in zip(pts, pts[1:]):
+    for a, b in itertools.pairwise(pts):
         while j < len(ordenados) and ordenados[j]["ini"] <= a:
             activos.append(ordenados[j])
             j += 1
