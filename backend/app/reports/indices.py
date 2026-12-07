@@ -205,6 +205,50 @@ _COLUMNAS = [
     ("exitosos", "N° arranques exitosos", "num"),
 ]
 _SIN_TOTAL = {"for", "efor", "eford", "f", "fp"}
+_SUMAR = ("sh", "rsh", "foh", "otras", "salidas", "intentos", "exitosos", "plim_eq")
+_NIVELES = {"unidad": "Unidad", "central": "Central", "agente": "Agente"}
+
+_SQL_GRUPOS = """
+WITH rel_actual AS (
+    SELECT * FROM (
+        SELECT oo.*, ROW_NUMBER() OVER (PARTITION BY oo.ob_id_objeto_primario, oo.cte_elemento_secundario
+                                        ORDER BY oo.fecha_vigencia DESC) rn
+          FROM objetos_objetos oo WHERE oo.fecha_vigencia <= TRUNC(SYSDATE))
+     WHERE rn = 1
+)
+SELECT o.codigo_objeto cod, p.codigo_objeto agente, c.codigo_objeto_conv central
+  FROM objetos o
+  LEFT JOIN rel_actual s ON s.ob_id_objeto_primario = o.id_objeto AND s.cte_elemento_secundario = 'AGENTE'
+  LEFT JOIN objetos p ON p.id_objeto = s.ob_id_objeto_secundario
+  LEFT JOIN rel_actual rc ON rc.ob_id_objeto_primario = o.id_objeto AND rc.cte_elemento_secundario = 'CENTRAL'
+  LEFT JOIN objetos c ON c.id_objeto = rc.ob_id_objeto_secundario
+ WHERE o.id_objeto IN {in_sql}
+"""
+
+
+def agregar(vars_por_unidad: dict[str, dict], grupo_de: dict[str, str]) -> dict[str, dict]:
+    """Suma simple de las variables de las unidades de cada grupo (sin ponderar por potencia):
+    las horas y los conteos son aditivos, así que los índices del grupo salen de `indices()`
+    sobre las sumas. Una unidad sin grupo conocido va a «Sin asignar». Pura."""
+    out: dict[str, dict] = {}
+    for cod, v in vars_por_unidad.items():
+        g = out.setdefault(grupo_de.get(cod) or "Sin asignar",
+                           {**dict.fromkeys(_SUMAR, 0), "sin_efectiva": False, "unidades": 0})
+        for k in _SUMAR:
+            g[k] += v[k]
+        g["sin_efectiva"] = g["sin_efectiva"] or v["sin_efectiva"]
+        g["unidades"] += 1
+    return out
+
+
+def _grupos(unidades: list[int], nivel: str) -> dict[str, str]:
+    """código de unidad → central o agente, de la jerarquía vigente de la base (la misma que
+    muestra el árbol, con sus mismos nombres). Falta alguna relación → la unidad no figura."""
+    in_sql, binds = in_clause(unidades)
+    out = {}
+    for r in query(_SQL_GRUPOS.format(in_sql=in_sql), binds):
+        out[r["cod"]] = r["agente"] if nivel == "agente" else r["central"]
+    return out
 
 
 _HORIZONTE = timedelta(days=400)   # tamaño de cada tramo al buscar el inicio de una forzada larga
@@ -253,7 +297,9 @@ def _cadena_previa(id_: int, cod: str, hasta: datetime) -> tuple[list[dict], boo
     return cadena, False
 
 
-def reporte(f1: datetime, f2: datetime, unidades: list[int]) -> dict[str, Any]:
+def reporte(f1: datetime, f2: datetime, unidades: list[int], nivel: str = "unidad") -> dict[str, Any]:
+    if nivel not in _NIVELES:
+        raise ValueError(f"Nivel no válido: «{nivel}». Use unidad, central o agente.")
     if not unidades:
         raise ValueError("Marque al menos un generador en el árbol.")
     ini = datetime.combine(f1.date(), datetime.min.time())
@@ -273,22 +319,34 @@ def reporte(f1: datetime, f2: datetime, unidades: list[int]) -> dict[str, Any]:
         if not completa:
             sin_origen.append(cod)
         por_unidad[cod] = cadena + por_unidad[cod]
-    rows, sin_efectiva = [], []
+    vars_u: dict[str, dict] = {}
+    sin_efectiva = []
     for cod in sorted(por_unidad):
         v = variables(por_unidad[cod], ini, fin, cfg, lambda d, c=cod: efectiva(c, d))
-        if v.pop("sin_efectiva"):
+        if v["sin_efectiva"]:
             sin_efectiva.append(cod)
-        rows.append({"codigo": cod, **v, **indices(v)})
+        vars_u[cod] = v
+    if nivel == "unidad":
+        rows = [{"codigo": cod, **{k: x for k, x in v.items() if k != "sin_efectiva"}, **indices(v)}
+                for cod, v in vars_u.items()]
+    else:
+        rows = [{"codigo": g, **{k: x for k, x in v.items() if k != "sin_efectiva"}, **indices(v)}
+                for g, v in sorted(agregar(vars_u, _grupos(unidades, nivel)).items())]
+    cols = [("codigo", _NIVELES[nivel], None)] + _COLUMNAS[1:]
+    if nivel != "unidad":
+        cols.insert(1, ("unidades", "Unidades con eventos", "num"))
     columns = [{"key": k, "label": lbl, **({"format": fmt} if fmt else {}),
-                **({"sinTotal": True} if k in _SIN_TOTAL else {})} for k, lbl, fmt in _COLUMNAS]
+                **({"sinTotal": True} if k in _SIN_TOTAL else {})} for k, lbl, fmt in cols]
     aviso = " ".join(filter(None, [
         "Fórmulas de Operaciones (30/11/2026).",
         (f"Causas usadas: salida forzada {_lista(cfg['causa_salida_forzada'])}, "
          f"arranque fallido {_lista(cfg['causa_arranque_fallido'])}."),
+        nivel != "unidad" and f"Por {nivel}: suma simple de las horas y conteos de sus unidades, sin "
+                              "ponderar por potencia.",
         sin_efectiva and f"{', '.join(sin_efectiva)}: sin potencia efectiva porque no puede operar en ciclo "
                          "abierto; su potencia limitada no entra en EFDH.",
         sin_origen and f"Forzada sin inicio encontrado en los datos: {', '.join(sin_origen)}.",
-        len(rows) < len(unidades) and f"{len(unidades) - len(rows)} unidad(es) marcadas sin eventos "
+        nivel == "unidad" and len(rows) < len(unidades) and f"{len(unidades) - len(rows)} unidad(es) marcadas sin eventos "
                                       "en el rango no se muestran.",
     ]))
     return {"table": "INDICES", "columns": columns, "rows": rows, "aviso": aviso}

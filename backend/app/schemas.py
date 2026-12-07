@@ -6,7 +6,7 @@ automatizar la obtención de estos reportes, por eso cada campo documenta su
 significado y valores válidos.
 """
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -112,6 +112,8 @@ class IndicesRequest(BaseModel):
     fecha_inicio: datetime = Field(..., examples=["2026-01-01T00:00:00"])
     fecha_fin: datetime = Field(..., examples=["2026-10-31T00:00:00"])
     unidades: list[int] = Field(..., min_length=1, description="IDs de generador.")
+    nivel: Literal["unidad", "central", "agente"] = Field(
+        "unidad", description="Agrupación: suma simple de las horas de las unidades de cada central o agente.")
 
 
 class TemperaturaConsultaRequest(BaseModel):

@@ -149,12 +149,22 @@ export const REPORTS = [
     grupo: "Índices",
     endpoint: "indices",
     componentesFor: () => COMPONENTES_GENERADOR,
-    defaults: {},
-    options: [],
+    defaults: { nivel: "unidad" },
+    options: [
+      {
+        type: "radio", key: "nivel", label: "Agrupar por",
+        options: [
+          { value: "unidad", label: "Unidad" },
+          { value: "central", label: "Central" },
+          { value: "agente", label: "Agente" },
+        ],
+      },
+    ],
     buildBody: (shared, opt, getIds) => ({
       fecha_inicio: shared.fechaInicio,
       fecha_fin: shared.fechaFin,
       unidades: getIds("componente"),
+      nivel: opt.nivel,
     }),
   },
   {

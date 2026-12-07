@@ -228,7 +228,7 @@ def rpt_temperatura_consulta(req: TemperaturaConsultaRequest):
 )
 def rpt_indices(req: IndicesRequest):
     _validar(req.fecha_inicio, req.fecha_fin, indices.MAX_DIAS)
-    return _guard(indices.reporte, req.fecha_inicio, req.fecha_fin, req.unidades)
+    return _guard(indices.reporte, req.fecha_inicio, req.fecha_fin, req.unidades, req.nivel)
 
 
 @router.post(

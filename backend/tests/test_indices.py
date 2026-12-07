@@ -121,3 +121,22 @@ def test_unidad_nueva_usa_la_vigencia_mas_cercana_que_la_trae(monkeypatch):
     assert ix.efectiva("AGU03", date(2026, 10, 23)) == 52.09
     assert ix.efectiva("AGU02", date(2026, 10, 23)) == 55.0
     assert ix.efectiva("XXX99", date(2026, 10, 23)) is None
+
+
+def test_agregar_suma_simple_por_grupo_y_aplica_las_mismas_formulas():
+    from app.reports.indices import agregar, indices
+    base = {"sh": 0, "rsh": 0, "foh": 0, "otras": 0, "salidas": 0, "intentos": 0, "exitosos": 0,
+            "plim_eq": 0, "sin_efectiva": False}
+    u = {
+        "A1": {**base, "sh": 90, "foh": 10, "salidas": 2, "exitosos": 1},
+        "A2": {**base, "sh": 190, "foh": 10, "salidas": 1, "exitosos": 1, "sin_efectiva": True},
+        "B1": {**base, "sh": 50, "foh": 50},
+    }
+    g = agregar(u, {"A1": "Central A", "A2": "Central A", "B1": "Central B"})
+    assert g["Central A"]["sh"] == 280 and g["Central A"]["foh"] == 20 and g["Central A"]["unidades"] == 2
+    assert g["Central A"]["salidas"] == 3 and g["Central A"]["sin_efectiva"] is True
+    assert g["Central B"]["unidades"] == 1
+    # FOR del grupo = suma de horas, no promedio de los FOR de cada unidad
+    assert indices(g["Central A"])["for"] == pytest.approx(20 / 300 * 100)
+    # unidad sin grupo conocido: no se pierde
+    assert "Sin asignar" in agregar({"Z": base}, {})
