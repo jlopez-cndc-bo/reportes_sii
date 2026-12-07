@@ -224,32 +224,29 @@ def detalle_informes(
     # (`usuarioTransaccion`) sólo se muestra a sesiones CNDC. ReportesSII no
     # tiene sesión de usuario, así que ese dato de auditoría interna no se
     # incluye en absoluto en este reporte portado.
-    rows = _unir_repetidas(rows)
+    rows = _ultima_por_tipo(rows)
     columns = [
         {"key": "codFallaTexto", "label": "Falla"},
         {"key": "agente", "label": "Agente"},
         {"key": "tipoOperacion", "label": "Operación"},
-        {"key": "veces", "label": "Veces", "format": "num"},
-        {"key": "fechaDesde", "label": "Desde", "format": "datetime"},
         {"key": "fechaTransaccion", "label": "Fecha", "format": "datetime"},
     ]
     return {"table": "DETALLE_INFORMES", "columns": columns, "rows": rows}
 
 
-def _unir_repetidas(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Une operaciones consecutivas iguales (misma falla, agente y operación; p. ej.
-    6× CNDC_ELABORA_PRELIMINAR al guardar borradores) en una fila con «Veces» y
-    el rango Desde–Fecha. `rows` viene de la más reciente a la más antigua."""
+def _ultima_por_tipo(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deja sólo la última acción de cada tipo por falla y agente (decisión de GO:
+    el historial de borradores es control interno). `rows` viene de la más
+    reciente a la más antigua, así que la primera aparición es la última acción.
+    shortcut: se aplica sobre las filas ya limitadas (`limite`); subir `limite` si
+    una falla muy antigua pierde tipos de operación."""
+    vistas: set[tuple] = set()
     out: list[dict[str, Any]] = []
     for r in rows:
         k = (r.get("codFalla"), r.get("agente"), r.get("tipoOperacion"))
-        if out and out[-1]["_k"] == k:
-            out[-1]["veces"] += 1
-            out[-1]["fechaDesde"] = r.get("fechaTransaccion")
-        else:
-            out.append({**r, "_k": k, "veces": 1, "fechaDesde": r.get("fechaTransaccion")})
-    for r in out:
-        del r["_k"]
+        if k not in vistas:
+            vistas.add(k)
+            out.append(r)
     return out
 
 
