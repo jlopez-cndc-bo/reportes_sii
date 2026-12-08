@@ -877,6 +877,10 @@ def edac(
         sql = _agregar_filtro(sql, params, "rc.FECHA_INICIO >= :desde", "desde", desde)
     if hasta:
         sql = _agregar_filtro_hasta(sql, params, "rc.FECHA_INICIO < :hasta", hasta)
+    if not desde and not hasta:
+        # Sin fechas: sólo el último set de datos (la fecha de inicio más reciente); el historial
+        # completo son ~62.000 filas.
+        sql += " AND TRUNC(rc.FECHA_INICIO) = (SELECT MAX(TRUNC(FECHA_INICIO)) FROM F_GF_RCOMPONENTE_EDAC)"
     sql += " ORDER BY rc.FECHA_INICIO DESC, c.NOMBRE_COMPONENTE ASC"
 
     rows = [

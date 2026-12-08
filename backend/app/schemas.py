@@ -290,7 +290,7 @@ class FallaFiltroRequest(BaseModel):
 
 
 class EdacRequest(BaseModel):
-    """Componentes con parámetros EDAC configurados por agente."""
+    """Componentes con parámetros EDAC configurados por agente. Sin `desde`/`hasta`: sólo el último set de datos."""
 
     agente: str | None = Field(None, description="Texto libre, busca por sigla o nombre del propietario.")
     agente_exacto: bool = Field(

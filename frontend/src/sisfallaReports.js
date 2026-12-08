@@ -156,7 +156,7 @@ export const SISFALLA_REPORTS = [
     label: "Configuración por agente",
     grupo: "EDAC",
     metodo: "post",
-    descripcion: "Componentes con parámetros EDAC configurados por agente (solo lectura).",
+    descripcion: "Componentes con parámetros EDAC configurados por agente (solo lectura). Sin fechas muestra sólo el último set de datos; con fechas, el historial de ese rango.",
     campos: { agente: true, desde: true, hasta: true },
     buildBody: (f) => ({ agente: f.agente || null, agente_exacto: !!(f.agente && f.agenteExacto), desde: f.desde || null, hasta: f.hasta || null }),
   },

@@ -198,3 +198,12 @@ def test_detalle_informes_solo_fallas_con_final_cndc(monkeypatch):
     R.detalle_informes(cod_falla=None, agente=None, desde=None, hasta=None, gestion=None)
     assert "F_GF_INFORMEFALLA" in capturado["sql"] and "o.PK_COD_FALLA IN" in capturado["sql"]
     assert capturado["params"]["cf_cndc"] == 1
+
+
+def test_edac_sin_fechas_solo_ultimo_set_y_con_fechas_historial(monkeypatch):
+    sqls = []
+    monkeypatch.setattr(R, "query", lambda sql, params: sqls.append(sql) or [])
+    R.edac(None, None, None)
+    R.edac(None, datetime(2026, 1, 1), None)
+    assert "MAX(TRUNC(FECHA_INICIO))" in sqls[0]
+    assert "MAX(TRUNC(FECHA_INICIO))" not in sqls[1]
