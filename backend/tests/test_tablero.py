@@ -186,3 +186,18 @@ def test_ultimo_intervalo_completo_ignora_el_recien_cargado():
     assert F._ultimo_completo(cuentas, con, 0.2) == 3          # umbral configurable
     assert F._ultimo_completo([4, 4, 4], [0, 1, 2], 0.9) == 2   # todo completo: el último
     assert F._ultimo_completo([1, 1, 0], [0, 1], 1.0) == 1      # día con 1 solo depto
+
+
+def test_detalle_total_cuadra_con_la_cifra_y_pide_hora_valida(monkeypatch):
+    r = Rango(datetime(2026, 11, 1), datetime(2026, 12, 1), "nov-2026")
+    filas = [{"fecha": datetime(2026, 11, 1), "iny": 100.0, "ret": 90.0},
+             {"fecha": datetime(2026, 11, 2), "iny": 300.0, "ret": 290.0}]
+    monkeypatch.setattr(F, "query", lambda *a, **k: filas)
+    d = F.detalle_perdidas(r)
+    assert d["total"]["pct"] == pytest.approx(5.0)  # (400 − 380) / 400
+    assert [f["perd"] for f in d["filas"]] == [10.0, 10.0]
+    with pytest.raises(ValueError):
+        S.demanda_detalle("2026-11-20", "14:40")
+    monkeypatch.setattr(F, "DETALLES", {})
+    with pytest.raises(ValueError, match="todavía no tiene detalle"):
+        S.detalle_indicador("RF-01", None)

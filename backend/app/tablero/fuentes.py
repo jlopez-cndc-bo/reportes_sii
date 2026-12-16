@@ -17,6 +17,7 @@ from ..reports import potencia_temperatura as POT
 from ..reports import temperatura as TEMP
 from ..reports.potencia_temperatura import NOTA_SIN_OFICIAL, efectiva_dia
 from ..sisfalla.cndc_final import CNDC_FINAL_SUBQUERY, cndc_final_binds
+from ..sisfalla.cod_falla import descomponer_cod_falla
 from ..sisfalla.reportes import falla_alimentadores
 from .periodos import Rango, recortar, unir
 
@@ -147,6 +148,96 @@ def smec_participacion(r: Rango, tecnologias: list[str]) -> dict[str, Any]:
                   por_tecnologia={f["tecnologia"]: f["part"] for f in filas})
 
 
+# ── Detalle («cómo se compone»): misma fuente y filtro que la cifra de la tarjeta ──
+# Forma: {"columnas": [{key, label, fmt?}], "filas": [...], "total": fila | None, "nota": str | None}
+# fmt: "exacto" = número tal cual de Oracle (miles, hasta 6 decimales); "pct" = 2 decimales.
+
+_COL_FECHA = {"key": "fecha", "label": "Fecha"}
+
+
+def _dia(f) -> str:
+    return f.date().isoformat()
+
+
+def detalle_potencia_punta(r: Rango) -> dict[str, Any]:
+    filas = query(f"""
+        SELECT fecha, MAX(tot) v, MAX(intervalo) KEEP (DENSE_RANK LAST ORDER BY tot) i
+          FROM (SELECT c.fecha, c.intervalo, SUM(c.potencia) tot
+                  FROM smec.sm_potencia_cen_intervalo c
+                  JOIN {_RET} r ON r.niv4 = c.id
+                 WHERE c.fecha >= TRUNC(:d1) AND c.fecha < :d2
+                 GROUP BY c.fecha, c.intervalo)
+         GROUP BY fecha ORDER BY fecha""", {"d1": r.desde, "d2": r.hasta})
+    out = [{"fecha": _dia(f["fecha"]), "hora": _intervalo(f["fecha"], f["i"]).strftime("%H:%M"),
+            "kw": float(f["v"]), "mw": float(f["v"]) / 1000} for f in filas]
+    if out:
+        max(out, key=lambda x: x["kw"])["destacada"] = True
+    return {"columnas": [_COL_FECHA, {"key": "hora", "label": "Hora de la punta del día"},
+                         {"key": "kw", "label": "Punta (kW, retiros)", "fmt": "exacto"},
+                         {"key": "mw", "label": "Punta (MW)", "fmt": "exacto"}],
+            "filas": out, "total": None,
+            "nota": "La cifra de la tarjeta es el mayor valor de la columna (fila resaltada): el intervalo "
+                    "de 15 min con más retiros del SIN en el periodo."}
+
+
+def detalle_demanda_energia(r: Rango) -> dict[str, Any]:
+    filas = query(f"""
+        SELECT c.fecha, SUM(c.energia) e
+          FROM smec.sm_energia_cen_dia c
+          JOIN {_RET} r ON r.niv4 = c.id
+         WHERE c.fecha >= TRUNC(:d1) AND c.fecha < :d2
+         GROUP BY c.fecha ORDER BY c.fecha""", {"d1": r.desde, "d2": r.hasta})
+    out = [{"fecha": _dia(f["fecha"]), "kwh": float(f["e"])} for f in filas]
+    tot = sum(x["kwh"] for x in out)
+    return {"columnas": [_COL_FECHA, {"key": "kwh", "label": "Energía de retiros (kWh)", "fmt": "exacto"}],
+            "filas": out, "total": {"fecha": "Total del periodo", "kwh": tot} if out else None,
+            "nota": "La tarjeta muestra este total en GWh (kWh ÷ 1.000.000)."}
+
+
+def detalle_perdidas(r: Rango) -> dict[str, Any]:
+    filas = query("""
+        SELECT c.fecha, SUM(DECODE(r.dir, -1, c.energia)) iny, SUM(DECODE(r.dir, 1, c.energia)) ret
+          FROM smec.sm_energia_cen_dia c
+          JOIN (SELECT DISTINCT niv4, dir FROM dw_relaciones) r ON r.niv4 = c.id
+         WHERE c.fecha >= TRUNC(:d1) AND c.fecha < :d2
+         GROUP BY c.fecha ORDER BY c.fecha""", {"d1": r.desde, "d2": r.hasta})
+
+    def fila(nombre, i, t):
+        return {"fecha": nombre, "iny": i, "ret": t, "perd": i - t, "pct": (i - t) / i * 100 if i else None}
+
+    out = [fila(_dia(f["fecha"]), float(f["iny"] or 0), float(f["ret"] or 0)) for f in filas]
+    ti, tr = sum(x["iny"] for x in out), sum(x["ret"] for x in out)
+    return {"columnas": [_COL_FECHA, {"key": "iny", "label": "Inyección (kWh)", "fmt": "exacto"},
+                         {"key": "ret", "label": "Retiros (kWh)", "fmt": "exacto"},
+                         {"key": "perd", "label": "Diferencia (kWh)", "fmt": "exacto"},
+                         {"key": "pct", "label": "Pérdidas y desbalance (%)", "fmt": "pct"}],
+            "filas": out, "total": fila("Total del periodo", ti, tr) if out else None,
+            "nota": "(Inyección − Retiros) / Inyección. El % de la tarjeta es el del total del periodo."}
+
+
+def detalle_participacion(r: Rango, tecnologias: list[str]) -> dict[str, Any]:
+    if r.desde < _MIX_DESDE:
+        return {"columnas": [], "filas": [], "total": None, "nota": "Serie desde dic-2025."}
+    from ..smec import capacidad, estructura
+    hasta = r.hasta - timedelta(days=1) if r.hasta.time() == datetime.min.time() else r.hasta
+    filas, avisos = capacidad._filas_grupo(r.desde, hasta, estructura.ids_por_direccion("iny"))
+    sel = {t.lower() for t in tecnologias}
+    filas = sorted((f for f in filas if f["energia"]), key=lambda f: (f["tecnologia"], -f["energia"]))
+    total = sum(f["energia"] for f in filas)
+    out = [{"tecnologia": f["tecnologia"], "centrales": f["centrales"], "kwh": f["energia"],
+            "pct": f["energia"] / total * 100 if total else None,
+            "cuenta": "Sí" if f["tecnologia"].lower() in sel else "No"} for f in filas]
+    parte = sum(x["kwh"] for x in out if x["cuenta"] == "Sí")
+    return {"columnas": [{"key": "tecnologia", "label": "Tecnología"}, {"key": "centrales", "label": "Centrales"},
+                         {"key": "kwh", "label": "Energía inyectada (kWh)", "fmt": "exacto"},
+                         {"key": "pct", "label": "Part. %", "fmt": "pct"},
+                         {"key": "cuenta", "label": "Suma en el indicador"}],
+            "filas": out,
+            "total": {"tecnologia": "Total inyectado", "kwh": total, "pct": 100.0} if out else None,
+            "nota": " ".join([f"Indicador = energía de {', '.join(tecnologias)} / total inyectado = "
+                              f"{parte / total * 100:.2f} %." if total else "", *avisos]).strip() or None}
+
+
 def smec_ultimo_dia() -> date | None:
     f = query("SELECT MAX(fecha) f FROM smec.sm_energia_cen_dia WHERE fecha >= TRUNC(SYSDATE) - 90")[0]
     return f["f"].date() if f["f"] else None
@@ -198,8 +289,10 @@ def _nota_cc(n: int) -> str | None:
             "cómo se registran está por confirmar con Operación.") if n else None
 
 
-def _ponderado(r: Rango, ahora: datetime, tipos: set[int]):
-    """Σ Pef(c,día) × horas disponibles y Σ Pef(c,día) × horas, día por día, para `tipos`."""
+def _ponderado(r: Rango, ahora: datetime, tipos: set[int], acum: dict | None = None):
+    """Σ Pef(c,día) × horas disponibles y Σ Pef(c,día) × horas, día por día, para `tipos`.
+
+    Con `acum` también deja el desglose por unidad (para el detalle): mwh, horas y pef_h."""
     dias = [r.desde.date() + timedelta(days=k) for k in range(r.dias())]
     # Sin Excel ese día: curvas de la base / vigencia más próxima (efectiva_dia), con nota.
     # shortcut: se evalúa una vez por mes (las curvas cambian ~mensual); por día si hace falta precisión.
@@ -220,6 +313,11 @@ def _ponderado(r: Rango, ahora: datetime, tipos: set[int]):
             num += p * (dia.horas - ind)
             den += p * dia.horas
             mwh_ind += p * ind
+            if acum is not None:
+                a = acum.setdefault(cod, {"mwh": 0.0, "horas": 0.0, "pef_h": 0.0})
+                a["mwh"] += p * ind
+                a["horas"] += ind
+                a["pef_h"] += p * dia.horas
     nota = " ".join(filter(None, [NOTA_SIN_OFICIAL if sin_pef else None, _nota_cc(_cc_excluidos(eventos))]))
     return num, den, mwh_ind, nota or None, "parcial" if sin_pef else "completo"
 
@@ -251,6 +349,57 @@ def op_horas(r: Rango, ahora: datetime, tipo: int) -> dict[str, Any]:
     tramos = _tramos(eventos, {tipo})
     h = sum(recortar(a, b, r) for t in tramos.values() for a, b in t)
     return _punto(h, _corte(r), nota=_nota_cc(_cc_excluidos(eventos)), unidades=len(tramos))
+
+
+_COL_UNIDAD = [{"key": "unidad", "label": "Unidad"}, {"key": "central", "label": "Central"}]
+
+
+def _fila_unidad(cod: str, **v) -> dict[str, Any]:
+    return {"unidad": cod, "central": central_de(cod) or "-", **v}
+
+
+def detalle_horas(r: Rango, ahora: datetime, tipo: int | None = None, solo_gas: bool = False) -> dict[str, Any]:
+    """OP-03F/03P/28: horas indisponibles por unidad (tramos unidos, recortados al periodo)."""
+    eventos = _eventos(r.desde, r.hasta, ahora)
+    if solo_gas:
+        eventos = [e for e in eventos if e.get("gas") == 1]
+    tramos = _tramos(eventos, {tipo} if tipo else {PROGRAMADA, FORZADA})
+    filas = sorted((_fila_unidad(c, horas=sum(recortar(a, b, r) for a, b in t)) for c, t in tramos.items()),
+                   key=lambda f: -f["horas"])
+    return {"columnas": [*_COL_UNIDAD, {"key": "horas", "label": "Horas indisponibles", "fmt": "dec2"}],
+            "filas": filas, "total": {"unidad": "Total del periodo", "horas": sum(f["horas"] for f in filas)} if filas else None,
+            "nota": _nota_cc(_cc_excluidos(eventos))}
+
+
+def detalle_energia(r: Rango, ahora: datetime, tipo: int) -> dict[str, Any]:
+    """OP-21: MWh indisponibles = Σ horas indisponibles × potencia efectiva del día, por unidad."""
+    acum: dict[str, dict] = {}
+    _, _, mwh, nota, _ = _ponderado(r, ahora, {tipo}, acum)
+    filas = sorted((_fila_unidad(c, horas=a["horas"], mwh=a["mwh"]) for c, a in acum.items() if a["horas"] > 0),
+                   key=lambda f: -f["mwh"])
+    return {"columnas": [*_COL_UNIDAD, {"key": "horas", "label": "Horas indisponibles", "fmt": "dec2"},
+                         {"key": "mwh", "label": "Energía indisponible (MWh)", "fmt": "dec2"}],
+            "filas": filas, "total": {"unidad": "Total del periodo", "horas": sum(f["horas"] for f in filas), "mwh": mwh} if filas else None,
+            "nota": " ".join(filter(None, ["Cada día: horas indisponibles × potencia efectiva oficial de la unidad ese día.", nota]))}
+
+
+def detalle_disponibilidad(r: Rango, ahora: datetime) -> dict[str, Any]:
+    """OP-01: disponibilidad ponderada por potencia efectiva; sólo se listan las unidades con indisponibilidad."""
+    acum: dict[str, dict] = {}
+    num, den, mwh, nota, _ = _ponderado(r, ahora, {PROGRAMADA, FORZADA}, acum)
+    filas = sorted((_fila_unidad(c, horas=a["horas"], mwh=a["mwh"], posible=a["pef_h"],
+                                 pct=(1 - a["mwh"] / a["pef_h"]) * 100 if a["pef_h"] else None)
+                    for c, a in acum.items() if a["horas"] > 0), key=lambda f: -f["mwh"])
+    return {"columnas": [*_COL_UNIDAD, {"key": "horas", "label": "Horas indisponibles (Prog. + Forz.)", "fmt": "dec2"},
+                         {"key": "mwh", "label": "MWh indisponibles", "fmt": "dec2"},
+                         {"key": "posible", "label": "MWh posibles (Pef × horas)", "fmt": "dec2"},
+                         {"key": "pct", "label": "Disponibilidad (%)", "fmt": "dec2"}],
+            "filas": filas,
+            "total": {"unidad": f"Parque ({len(acum)} unidades)", "horas": sum(f["horas"] for f in filas), "mwh": mwh,
+                      "posible": den, "pct": num / den * 100 if den else None},
+            "nota": " ".join(filter(None, [
+                ("Disponibilidad = 1 − MWh indisponibles / MWh posibles, sobre todas las unidades; "
+                "aquí sólo se listan las que tuvieron indisponibilidad."), nota]))}
 
 
 def unidades_indisponibles(ahora: datetime) -> dict[str, Any]:
@@ -349,6 +498,61 @@ def fallas_conteo(r: Rango) -> dict[str, Any]:
     return _punto(f["finales"], _corte(r), nota=nota, registradas=f["total"])
 
 
+def _desconexiones(r: Rango) -> list[dict[str, Any]]:
+    hasta = r.hasta - timedelta(days=1) if r.hasta.time() == datetime.min.time() else r.hasta
+    return sorted(falla_alimentadores(None, None, r.desde, hasta)["rows"], key=lambda f: f["fechaApertura"])
+
+
+def _fila_desconexion(f: dict[str, Any]) -> dict[str, Any]:
+    return {"falla": f["codFallaTexto"], "alimentador": f["alimentador"], "agente": f["agente"] or "-",
+            "apertura": f["fechaApertura"].strftime("%d/%m/%Y %H:%M"),
+            "cierre": f["fechaCierre"].strftime("%d/%m/%Y %H:%M") if f["fechaCierre"] else "sin cierre",
+            "mw": f["potDesc"], "min": f["tiempoDesc"], "ens": f["ens"]}
+
+
+_COLS_DESCONEXION = [{"key": "falla", "label": "Falla"}, {"key": "alimentador", "label": "Alimentador"},
+                     {"key": "agente", "label": "Agente"}, {"key": "apertura", "label": "Apertura"},
+                     {"key": "cierre", "label": "Cierre"}, {"key": "mw", "label": "MW desconectados", "fmt": "dec2"},
+                     {"key": "min", "label": "Minutos", "fmt": "dec2"}, {"key": "ens", "label": "ENS (MWh)", "fmt": "dec2"}]
+
+
+def detalle_ens(r: Rango) -> dict[str, Any]:
+    """RF-01: cada desconexión de alimentador (informe FINAL) con su ENS = minutos / 60 × MW."""
+    filas = _desconexiones(r)
+    return {"columnas": _COLS_DESCONEXION, "filas": [_fila_desconexion(f) for f in filas],
+            "total": {"falla": "Total del periodo", "mw": None, "min": None,
+                      "ens": sum(f["ens"] or 0 for f in filas)} if filas else None,
+            "nota": "Las desconexiones sin hora de cierre no suman ENS (aparecen con «-»)."}
+
+
+def detalle_duracion(r: Rango) -> dict[str, Any]:
+    """RF-03: las desconexiones con cierre; la tarjeta es el promedio de la columna Minutos."""
+    filas = [f for f in _desconexiones(r) if f["tiempoDesc"] is not None]
+    return {"columnas": _COLS_DESCONEXION, "filas": [_fila_desconexion(f) for f in filas],
+            "total": {"falla": "Promedio", "mw": None, "min": sum(f["tiempoDesc"] for f in filas) / len(filas),
+                      "ens": None} if filas else None,
+            "nota": f"{len(filas)} desconexiones con hora de cierre; las abiertas no entran al promedio."}
+
+
+def detalle_conteo(r: Rango) -> dict[str, Any]:
+    """RF-02: fallas iniciadas en el periodo y si ya tienen informe CNDC FINAL o RECTIFICATORIO."""
+    b = cndc_final_binds()
+    b.update(d1=r.desde, d2=r.hasta)
+    filas = query(f"""
+        SELECT x.PK_COD_FALLA cod, x.FEC_INICIO ini, x.DESCRIPCION_CORTA_FALLA descr, s.PK_COD_FALLA fin
+          FROM F_GF_REGFALLA x
+          LEFT JOIN {CNDC_FINAL_SUBQUERY} s ON s.PK_COD_FALLA = x.PK_COD_FALLA
+         WHERE x.FEC_INICIO >= :d1 AND x.FEC_INICIO < :d2
+         ORDER BY x.FEC_INICIO""", b)
+    out = [{"falla": descomponer_cod_falla(f["cod"])["codFallaTexto"], "inicio": f["ini"].strftime("%d/%m/%Y %H:%M"),
+            "descr": f["descr"] or "-", "final": "Sí" if f["fin"] is not None else "No"} for f in filas]
+    n = sum(1 for x in out if x["final"] == "Sí")
+    return {"columnas": [{"key": "falla", "label": "Falla"}, {"key": "inicio", "label": "Inicio"},
+                         {"key": "descr", "label": "Descripción"}, {"key": "final", "label": "Con informe FINAL"}],
+            "filas": out, "total": {"falla": f"{n} con informe FINAL de {len(out)} registradas"} if out else None,
+            "nota": "La tarjeta cuenta sólo las fallas con informe FINAL o RECTIFICATORIO emitido."}
+
+
 # ───────────────────────────────── SCADA HFD ─────────────────────────────────
 
 def hfd_ahora(hoy: date, congelada_n: int) -> dict[str, Any] | None:
@@ -410,6 +614,19 @@ def hfd_dia(dia: date, cobertura_min: float = 0.9) -> dict[str, Any] | None:
         "intervalos": len(con),
         "fecha_dato": hora(con[-1]),
     }
+
+
+def demanda_detalle(dia: date, k: int) -> dict[str, Any]:
+    """Cómo se compone la demanda del SIN en el intervalo k (0..95): Departamento → Elemento (MW, con signo)."""
+    p = f"p{k}"
+    deptos: list[dict[str, Any]] = []
+    for f in C.demanda_departamento(dia)["rows"]:
+        if f["_nivel"] == 0:
+            deptos.append({"nombre": f["nombre"], "mw": f.get(p), "elementos": []})
+        else:
+            deptos[-1]["elementos"].append({"nombre": f["nombre"], "mw": f.get(p)})
+    base = datetime.combine(dia, datetime.min.time()) + timedelta(minutes=15 * k)
+    return {"fecha_hora": _iso(base), "total": C.sumar([[d["mw"]] for d in deptos])[0], "departamentos": deptos}
 
 
 def _congeladas(dia: date, k: int, n: int) -> list[dict[str, Any]]:
@@ -482,3 +699,18 @@ METRICAS = {
 }
 # Métricas que necesitan la hora actual (eventos abiertos se cierran en «ahora»).
 CON_AHORA = {"op_disponibilidad", "op_horas", "op_energia", "op_horas_gas"}
+
+# Detalle de cada métrica (SIN, Operación y Fallas). Misma firma que la métrica; sin entrada = «sin detalle todavía».
+DETALLES = {
+    "smec_potencia_punta": detalle_potencia_punta,
+    "smec_demanda_energia": detalle_demanda_energia,
+    "smec_perdidas": detalle_perdidas,
+    "smec_participacion": detalle_participacion,
+    "op_disponibilidad": detalle_disponibilidad,
+    "op_horas": lambda r, ahora, tipo: detalle_horas(r, ahora, tipo=tipo),
+    "op_horas_gas": lambda r, ahora: detalle_horas(r, ahora, solo_gas=True),
+    "op_energia": detalle_energia,
+    "fallas_ens": detalle_ens,
+    "fallas_duracion": detalle_duracion,
+    "fallas_conteo": detalle_conteo,
+}

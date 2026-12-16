@@ -2,10 +2,11 @@
 // (tres monitores con comparaciones y tendencia) y si los datos están al día.
 // Cada cifra lleva su nivel de dato y su fecha; sin meta aprobada no hay semáforo.
 import { conTemaClaro } from "../tema";
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Rail, ShellContext } from "../shell";
 import Chart from "../components/Chart";
-import { Refresh } from "../icons";
+import { Close, Refresh } from "../icons";
+import { useDialog } from "../useDialog";
 
 const HChart = lazy(() => import("../components/HChart"));
 
@@ -184,6 +185,124 @@ function Dia() {
   );
 }
 
+// Pop-up: de qué departamentos y elementos sale la demanda HFD en un intervalo (para contrastarla con la GO).
+function DemandaDetalle({ fecha: dia, hora: hh, onClose }) {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState(null);
+  const ref = useDialog(onClose);
+  useEffect(() => {
+    getJson(`/api/tablero/demanda-detalle?fecha=${dia}&hora=${hh}`).then(setD).catch((e) => setError(e.message));
+  }, [dia, hh]);
+  return (
+    <div className="modal-overlay">
+      <div ref={ref} className="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="mon-dd-t">
+        <div className="modal-head">
+          <h2 id="mon-dd-t">Composición de la demanda SCADA · {fecha(dia)} {hh}</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Close /></button>
+        </div>
+        <div className="modal-body">
+          {error && <div className="error-box" role="alert">{error}</div>}
+          {!d && !error && <div className="results-state"><span className="spinner" /> Cargando…</div>}
+          {d && (
+            <>
+              <p>Demanda del SIN = suma de los departamentos. Cada elemento suma («entra») o resta («sale») según la
+                configuración de <code>demanda_departamento_conf</code>; un elemento sin lectura queda en «-».</p>
+              <div className="mon-tabla-wrap mon-tabla-wrap--auto">
+                <table className="mon-tabla">
+                  <thead><tr><th>Departamento / Elemento</th><th className="n">MW</th></tr></thead>
+                  <tbody>
+                    {d.departamentos.map((x) => (
+                      <Fragment key={x.nombre}>
+                        <tr><th scope="row">{x.nombre}</th><td className="n"><b>{num(x.mw, 1)}</b></td></tr>
+                        {x.elementos.map((e) => (
+                          <tr key={e.nombre}><td className="mon-elem">{e.nombre}</td><td className="n">{num(e.mw, 1)}</td></tr>
+                        ))}
+                      </Fragment>
+                    ))}
+                    <tr><th scope="row">Demanda del SIN</th><td className="n"><b>{num(d.total, 1)}</b></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <Fuente rotulo="HFD operativo" fecha="SPECTRUM TDM_GE30 y TDM_TD30, intervalo de 15 min" />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Pop-up genérico: tabla con las filas que suman la cifra de una tarjeta (mismo periodo y filtro).
+function DetalleIndicador({ k, periodo, onClose }) {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState(null);
+  const ref = useDialog(onClose);
+  useEffect(() => {
+    getJson(`/api/tablero/indicador-detalle?id=${k.id}${periodo ? `&periodo=${periodo}` : ""}`)
+      .then(setD).catch((e) => setError(e.message));
+  }, [k.id, periodo]);
+  const celda = (c, v) => (v == null ? "-" : c.fmt === "exacto" ? new Intl.NumberFormat("es-BO", { maximumFractionDigits: 6 }).format(v)
+    : c.fmt === "pct" || c.fmt === "dec2" ? num(v, 2) : fecha(v) === "-" || c.key !== "fecha" ? v : fecha(v));
+  return (
+    <div className="modal-overlay">
+      <div ref={ref} className="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="mon-di-t">
+        <div className="modal-head">
+          <h2 id="mon-di-t">{k.nombre} · cómo se compone</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Close /></button>
+        </div>
+        <div className="modal-body">
+          {error && <div className="error-box" role="alert">{error}</div>}
+          {!d && !error && <div className="results-state"><span className="spinner" /> Cargando…</div>}
+          {d && (
+            <>
+              <p>{d.periodo} · cifra de la tarjeta: <b>{num(k.valor, k.decimales)} {k.unidad}</b></p>
+              {d.nota && <p className="mon-nota">{d.nota}</p>}
+              <div className="mon-tabla-wrap mon-tabla-wrap--auto">
+                <table className="mon-tabla">
+                  <thead><tr>{d.columnas.map((c) => <th key={c.key} className={c.fmt ? "n" : undefined}>{c.label}</th>)}</tr></thead>
+                  <tbody>
+                    {d.filas.map((f, i) => (
+                      <tr key={i} className={f.destacada ? "mon-fila-dest" : undefined}>
+                        {d.columnas.map((c) => <td key={c.key} className={c.fmt ? "n" : undefined}>{celda(c, f[c.key])}</td>)}
+                      </tr>
+                    ))}
+                    {d.total && (
+                      <tr className="mon-fila-total">
+                        {d.columnas.map((c) => <th key={c.key} scope="row" className={c.fmt ? "n" : undefined}>{celda(c, d.total[c.key])}</th>)}
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Fuente rotulo={k.nivel.rotulo} fecha={d.fuente} />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BotonDetalle({ k, periodo }) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <>
+      <button type="button" className="mon-ir mon-sin-lamina" onClick={() => setAbierto(true)}>Ver cómo se compone ›</button>
+      {abierto && <DetalleIndicador k={k} periodo={periodo} onClose={() => setAbierto(false)} />}
+    </>
+  );
+}
+
+function BotonComposicion({ fecha: dia, hora: hh }) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <>
+      <button type="button" className="pill-btn" onClick={() => setAbierto(true)}>Ver cómo se compone</button>
+      {abierto && <DemandaDetalle fecha={dia} hora={hh} onClose={() => setAbierto(false)} />}
+    </>
+  );
+}
+
 function PotenciaParque({ p, esHoy }) {
   if (!p) return null;
   const cuando = p.punta != null ? `a la hora de punta (${hora(p.instante)})` : `${esHoy ? "ahora" : "a las"} (${p.hora})`;
@@ -318,6 +437,9 @@ function Fuente({ rotulo, fecha: f }) {
 const COLOR_TEC = [["termo", "var(--cat-termo)"], ["térm", "var(--cat-termo)"], ["hidro", "var(--cat-1)"],
   ["eól", "var(--cat-2)"], ["eol", "var(--cat-2)"], ["solar", "var(--cat-3)"], ["bioma", "var(--cat-4)"]];
 const colorTec = (n) => COLOR_TEC.find(([p]) => n.toLowerCase().startsWith(p))?.[1] ?? "var(--cat-otro)";
+
+// Indicadores con desglose en el backend (F.DETALLES); se amplía con cada tanda.
+const CON_DETALLE = Object.fromEntries(["SIN-01", "SIN-02", "SIN-03", "SIN-04", "OP-01", "OP-03F", "OP-03P", "OP-21", "OP-28", "RF-01", "RF-02", "RF-03"].map((i) => [i, 1]));
 
 // Línea para niveles (MW, %), columnas para cantidades que se acumulan en el mes (MWh, h, fallas…).
 const EN_LINEA = new Set(["MW", "%"]);
@@ -463,7 +585,7 @@ function Composicion({ mix }) {
   );
 }
 
-function Principal({ m, irA }) {
+function Principal({ m, irA, periodo }) {
   const k = m.principal;
   const modulo = useContext(ShellContext).modulos.find((x) => x.id === m.modulo);
   const h = k.maximo_historico;
@@ -489,6 +611,7 @@ function Principal({ m, irA }) {
       {k.nota && <p className="mon-nota mon-nota--aviso">{k.nota}</p>}
       <Fuente rotulo={k.nivel.rotulo} fecha={fechaDato(k)} />
       <ComoSeCalcula k={k} />
+      {k.id in CON_DETALLE && <BotonDetalle k={k} periodo={periodo} />}
       {modulo && (
         <button type="button" className="mon-ir mon-sin-lamina" onClick={() => irA(m.modulo)}>
           Ver el detalle en {modulo.label} ›</button>
@@ -497,7 +620,7 @@ function Principal({ m, irA }) {
   );
 }
 
-function Secundaria({ k, principal }) {
+function Secundaria({ k, principal, periodo }) {
   // D-22: pastilla de nivel y fecha sólo si difieren de los de la cifra principal.
   const distinto = k.nivel.id !== principal.nivel.id
     || (principal.fecha_dato != null && k.fecha_dato !== principal.fecha_dato);
@@ -515,16 +638,17 @@ function Secundaria({ k, principal }) {
       {mix ? <Composicion mix={mix} /> : <Tendencia k={k} alto={70} mini />}
       {k.nota && <p className="mon-nota">{k.nota}</p>}
       <ComoSeCalcula k={k} />
+      {k.id in CON_DETALLE && <BotonDetalle k={k} periodo={periodo} />}
     </div>
   );
 }
 
-function Secundarios({ m, ancho }) {
+function Secundarios({ m, ancho, periodo }) {
   return (
     <article className={`mon-card${ancho ? " mon-span2" : ""}`} aria-labelledby={`mon-sec-${m.dominio}`}>
       <h2 id={`mon-sec-${m.dominio}`} className="mon-dom">{m.nombre} · más indicadores</h2>
       <div className="mon-secs">
-        {m.secundarios.map((k) => <Secundaria key={k.id} k={k} principal={m.principal} />)}
+        {m.secundarios.map((k) => <Secundaria key={k.id} k={k} principal={m.principal} periodo={periodo} />)}
       </div>
     </article>
   );
@@ -621,6 +745,7 @@ function DiaPunta({ k, ancho }) {
                 <span className="mon-maxima-h"> a las {hora(d.hfd.maxima.hora)}</span></span>
                 : <span className="mon-nota">HFD sin datos para este día.</span>}
               <Fuente rotulo="HFD operativo" fecha="SCADA, demanda del SIN cada 15 min" />
+              {d.hfd && <BotonComposicion fecha={d.fecha} hora={hora(d.hfd.maxima.hora)} />}
             </div>
             <div className="mon-maxima">
               <span className="mon-etq">Potencia de punta SMEC</span>
@@ -704,7 +829,7 @@ export default function MonitoresModule() {
   const fila = data ? [
     ...(punta ? [(ancho) => <DiaPunta key="punta" k={punta} ancho={ancho} />] : []),
     ...data.monitores.filter((m) => m.secundarios.length > 0)
-      .map((m) => (ancho) => <Secundarios key={m.dominio} m={m} ancho={ancho} />),
+      .map((m) => (ancho) => <Secundarios key={m.dominio} m={m} ancho={ancho} periodo={periodo} />),
   ] : [];
   return (
     <div className="layout">
@@ -725,7 +850,7 @@ export default function MonitoresModule() {
           <div ref={lamina} className={`mon-lamina ${cargando ? "mon-lamina--cargando" : ""}`} aria-busy={cargando}>
             <h2 className="mon-lamina-tit">Indicadores de {data.periodo.etiqueta}</h2>
             <div className="mon-filas">
-              {data.monitores.map((m) => <Principal key={m.dominio} m={m} irA={sh.setModulo} />)}
+              {data.monitores.map((m) => <Principal key={m.dominio} m={m} irA={sh.setModulo} periodo={periodo} />)}
             </div>
             <div className="mon-filas">{fila.map((f, i) => f(i % 2 === 0))}</div>
             {niveles.length > 0 && (

@@ -541,6 +541,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .mon-tabla { width: 100%; border-collapse: collapse; font-size: 12px; }
 .mon-tabla th { position: sticky; top: 0; background: var(--tint); text-align: left; padding: 4px 6px; }
 .mon-tabla td { padding: 3px 6px; border-top: 1px solid var(--line-soft); }
+.mon-tabla .mon-fila-dest td { background: var(--tint); font-weight: 600; }
+.mon-tabla .mon-fila-total th { border-top: 2px solid var(--line-strong); background: var(--tint); }
+.mon-tabla .mon-elem { padding-left: 20px; color: var(--ink-soft); }
 .mon-tabla .n { text-align: right; font-variant-numeric: tabular-nums; }
 .mon-tag { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 3px; font-size: 11px; font-weight: 600; background: var(--line-soft); color: var(--ink-soft); vertical-align: middle; }
 .mon-tag--warn { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); }

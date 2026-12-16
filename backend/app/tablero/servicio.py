@@ -180,6 +180,35 @@ def precalentar() -> None:
         logging.getLogger(__name__).exception("No se pudo precalentar el tablero")
 
 
+def detalle_indicador(ind_id: str, periodo: str | None) -> dict[str, Any]:
+    """Cómo se compone la cifra de una tarjeta: mismas fuente, filtro y rango que la tarjeta."""
+    cfg, now = cargar(), ahora()
+    ind = cfg.indicador(ind_id)
+    fn = F.DETALLES.get(ind.metrica)
+    if fn is None:
+        raise ValueError(f"«{ind.nombre}» todavía no tiene detalle.")
+    p = resolver(periodo, now)
+    params = dict(ind.parametros)
+    if ind.metrica in F.CON_AHORA:
+        params["ahora"] = now
+    clave = ("detalle", ind.id, json.dumps(ind.parametros, sort_keys=True), p.rango.desde, p.rango.hasta)
+    d = _cacheado(clave, _ttl(p.rango, now), lambda: fn(p.rango, **params))
+    return {"id": ind.id, "nombre": ind.nombre, "unidad": ind.unidad, "fuente": ind.fuente,
+            "periodo": p.rango.etiqueta, **d}
+
+
+def demanda_detalle(fecha_txt: str, hora_txt: str) -> dict[str, Any]:
+    """Composición de la demanda HFD de un día en la hora «HH:MM» (intervalos de 15 min)."""
+    try:
+        d = datetime.strptime(fecha_txt, "%Y-%m-%d").date()
+        h = datetime.strptime(hora_txt, "%H:%M")
+    except ValueError:
+        raise ValueError("Use fecha AAAA-MM-DD y hora HH:MM.")
+    if h.minute % 15:
+        raise ValueError("La hora debe ser múltiplo de 15 minutos.")
+    return F.demanda_detalle(d, h.hour * 4 + h.minute // 15)
+
+
 def dia(fecha_txt: str | None) -> dict[str, Any]:
     """Operación de un día: curvas HFD, punta y energía oficiales SMEC e indisponibilidades."""
     now = ahora()
