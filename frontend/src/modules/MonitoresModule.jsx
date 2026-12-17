@@ -2,7 +2,7 @@
 // (tres monitores con comparaciones y tendencia) y si los datos están al día.
 // Cada cifra lleva su nivel de dato y su fecha; sin meta aprobada no hay semáforo.
 import { conTemaClaro } from "../tema";
-import { Fragment, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Rail, ShellContext } from "../shell";
 import Chart from "../components/Chart";
 import { Close, Refresh } from "../icons";
@@ -133,6 +133,10 @@ function Dia() {
                 <Fuente rotulo="HFD operativo"
                   fecha={esHoy ? `intervalo ${hora(hfd.fecha_dato)} · hace ${minutosDesde(hfd.fecha_dato, data.generado)} min`
                     : `${hfd.intervalos} de 96 intervalos · ${fecha(data.fecha)}`} />
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                  <BotonBloque bloque="demanda" fecha={dia} hora={esHoy ? hora(hfd.ultima.hora) : hora(hfd.maxima.hora)} />
+                  <BotonBloque bloque="curvas" fecha={dia} etiqueta="Ver los 96 intervalos" />
+                </div>
               </> : <p className="mon-nota">HFD sin datos para este día.</p>}
             </div>
             <div className="mon-bloque">
@@ -148,6 +152,7 @@ function Dia() {
                 <div className="mon-sub">a las {hora(data.punta.detalle.fecha_hora)}
                   {data.energia.valor != null && <> · Demanda de energía <b>{num(data.energia.valor * 1000, 1)} MWh</b></>}</div>
                 <Fuente rotulo="SMEC oficial" fecha={`retiros del ${fecha(data.dia_smec)}`} />
+                <BotonBloque bloque="punta" fecha={data.dia_smec} />
               </> : <>
                 <p className="mon-nota">SMEC todavía no tiene este día: se carga al cerrar la transacción diaria.</p>
                 <Fuente rotulo="SMEC oficial" fecha={`último día cargado ${fecha(ahoraData?.smec_ultimo_dia)}`} />
@@ -160,9 +165,10 @@ function Dia() {
               <Indisponibles ind={ind} esHoy={esHoy} />
               <Fuente rotulo="Registro de eventos"
                 fecha={esHoy ? `Indisponibilidad Programada y Forzada abierta al ${fecha(ind.fecha_dato, true)}` : `Indisponibilidad Programada y Forzada del ${fecha(data.fecha)}`} />
+              <BotonBloque bloque="indisponibles" fecha={dia} />
             </div>
           </div>
-          <PotenciaParque p={data.potencia} esHoy={esHoy} />
+          <PotenciaParque p={data.potencia} esHoy={esHoy} fechaDia={data.fecha} />
           <Temperaturas temps={data.temperaturas} fechaDia={data.fecha} esHoy={esHoy}
             punta={data.dia_smec === data.fecha ? data.punta : { valor: null }} />
           {hfd && (
@@ -185,77 +191,37 @@ function Dia() {
   );
 }
 
-// Pop-up: de qué departamentos y elementos sale la demanda HFD en un intervalo (para contrastarla con la GO).
-function DemandaDetalle({ fecha: dia, hora: hh, onClose }) {
-  const [d, setD] = useState(null);
-  const [error, setError] = useState(null);
-  const ref = useDialog(onClose);
-  useEffect(() => {
-    getJson(`/api/tablero/demanda-detalle?fecha=${dia}&hora=${hh}`).then(setD).catch((e) => setError(e.message));
-  }, [dia, hh]);
-  return (
-    <div className="modal-overlay">
-      <div ref={ref} className="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="mon-dd-t">
-        <div className="modal-head">
-          <h2 id="mon-dd-t">Composición de la demanda SCADA · {fecha(dia)} {hh}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Close /></button>
-        </div>
-        <div className="modal-body">
-          {error && <div className="error-box" role="alert">{error}</div>}
-          {!d && !error && <div className="results-state"><span className="spinner" /> Cargando…</div>}
-          {d && (
-            <>
-              <p>Demanda del SIN = suma de los departamentos. Cada elemento suma («entra») o resta («sale») según la
-                configuración de <code>demanda_departamento_conf</code>; un elemento sin lectura queda en «-».</p>
-              <div className="mon-tabla-wrap mon-tabla-wrap--auto">
-                <table className="mon-tabla">
-                  <thead><tr><th>Departamento / Elemento</th><th className="n">MW</th></tr></thead>
-                  <tbody>
-                    {d.departamentos.map((x) => (
-                      <Fragment key={x.nombre}>
-                        <tr><th scope="row">{x.nombre}</th><td className="n"><b>{num(x.mw, 1)}</b></td></tr>
-                        {x.elementos.map((e) => (
-                          <tr key={e.nombre}><td className="mon-elem">{e.nombre}</td><td className="n">{num(e.mw, 1)}</td></tr>
-                        ))}
-                      </Fragment>
-                    ))}
-                    <tr><th scope="row">Demanda del SIN</th><td className="n"><b>{num(d.total, 1)}</b></td></tr>
-                  </tbody>
-                </table>
-              </div>
-              <Fuente rotulo="HFD operativo" fecha="SPECTRUM TDM_GE30 y TDM_TD30, intervalo de 15 min" />
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
+// Pop-up genérico «cómo se compone»: la tabla que suma una cifra (indicador o bloque del día) y su descarga
+// a Excel. `url` trae {periodo, columnas, filas, total, nota, fuente}; `excel` es la misma consulta para /exportar.
+const celda = (c, v) => (v == null ? "-" : c.fmt === "exacto" ? new Intl.NumberFormat("es-BO", { maximumFractionDigits: 6 }).format(v)
+  : c.fmt === "pct" || c.fmt === "dec2" ? num(v, 2) : c.fmt === "fecha_hora" ? fecha(v, true)
+    : fecha(v) === "-" || c.key !== "fecha" ? v : fecha(v));
 
-// Pop-up genérico: tabla con las filas que suman la cifra de una tarjeta (mismo periodo y filtro).
-function DetalleIndicador({ k, periodo, onClose }) {
+function PopupDetalle({ titulo, url, excel, extra, cifra, rotulo, onClose }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
   const ref = useDialog(onClose);
   useEffect(() => {
-    getJson(`/api/tablero/indicador-detalle?id=${k.id}${periodo ? `&periodo=${periodo}` : ""}`)
-      .then(setD).catch((e) => setError(e.message));
-  }, [k.id, periodo]);
-  const celda = (c, v) => (v == null ? "-" : c.fmt === "exacto" ? new Intl.NumberFormat("es-BO", { maximumFractionDigits: 6 }).format(v)
-    : c.fmt === "pct" || c.fmt === "dec2" ? num(v, 2) : fecha(v) === "-" || c.key !== "fecha" ? v : fecha(v));
+    let vivo = true;
+    setD(null); setError(null);
+    getJson(url).then((x) => { if (vivo) setD(x); }).catch((e) => { if (vivo) setError(e.message); });
+    return () => { vivo = false; };
+  }, [url]);
   return (
     <div className="modal-overlay">
       <div ref={ref} className="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="mon-di-t">
         <div className="modal-head">
-          <h2 id="mon-di-t">{k.nombre} · cómo se compone</h2>
+          <h2 id="mon-di-t">{titulo}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Close /></button>
         </div>
         <div className="modal-body">
+          {extra}
           {error && <div className="error-box" role="alert">{error}</div>}
           {!d && !error && <div className="results-state"><span className="spinner" /> Cargando…</div>}
           {d && (
             <>
-              <p>{d.periodo} · cifra de la tarjeta: <b>{num(k.valor, k.decimales)} {k.unidad}</b></p>
+              <p>{d.periodo}{cifra}
+                {" "}<a className="pill-btn" href={`/api/tablero/exportar?${excel}`} download>Descargar Excel</a></p>
               {d.nota && <p className="mon-nota">{d.nota}</p>}
               <div className="mon-tabla-wrap mon-tabla-wrap--auto">
                 <table className="mon-tabla">
@@ -263,7 +229,8 @@ function DetalleIndicador({ k, periodo, onClose }) {
                   <tbody>
                     {d.filas.map((f, i) => (
                       <tr key={i} className={f.destacada ? "mon-fila-dest" : undefined}>
-                        {d.columnas.map((c) => <td key={c.key} className={c.fmt ? "n" : undefined}>{celda(c, f[c.key])}</td>)}
+                        {d.columnas.map((c) => <td key={c.key} className={c.fmt ? "n" : undefined}
+                          style={c.fmt ? undefined : { whiteSpace: "pre-wrap" }}>{celda(c, f[c.key])}</td>)}
                       </tr>
                     ))}
                     {d.total && (
@@ -274,12 +241,48 @@ function DetalleIndicador({ k, periodo, onClose }) {
                   </tbody>
                 </table>
               </div>
-              <Fuente rotulo={k.nivel.rotulo} fecha={d.fuente} />
+              <Fuente rotulo={rotulo || d.fuente.split(" · ")[0]} fecha={rotulo ? d.fuente : d.fuente.split(" · ").slice(1).join(" · ")} />
             </>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function DetalleIndicador({ k, periodo, onClose }) {
+  const q = `id=${k.id}${periodo ? `&periodo=${periodo}` : ""}`;
+  return <PopupDetalle titulo={`${k.nombre} · cómo se compone`} url={`/api/tablero/indicador-detalle?${q}`}
+    excel={`tipo=indicador&${q}`} cifra={<> · cifra de la tarjeta: <b>{num(k.valor, k.decimales)} {k.unidad}</b></>}
+    rotulo={k.nivel.rotulo} onClose={onClose} />;
+}
+
+const TITULO_BLOQUE = {
+  demanda: "Composición de la demanda SCADA", curvas: "Curvas HFD del día", indisponibles: "Unidades indisponibles",
+  parque: "Potencia del parque por unidad", punta: "Potencia de punta SMEC", temperaturas: "Temperatura por zona térmica",
+  salud: "Salud de los datos",
+};
+const HORAS_BLOQUE = {
+  demanda: Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`),
+  parque: Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}:00`),
+};
+
+// Botón + pop-up de un bloque de «Operación del día» (con selector de hora en demanda y parque).
+function BotonBloque({ bloque, fecha: dia, hora: hh0, etiqueta = "Ver cómo se compone" }) {
+  const [abierto, setAbierto] = useState(false);
+  const [hh, setHh] = useState(hh0);
+  const horas = HORAS_BLOQUE[bloque];
+  const q = `bloque=${bloque}${dia ? `&fecha=${dia}` : ""}${horas ? `&hora=${hh}` : ""}`;
+  const extra = horas && (
+    <label className="mon-fecha">Hora{" "}
+      <select value={hh} onChange={(e) => setHh(e.target.value)}>{horas.map((h) => <option key={h}>{h}</option>)}</select></label>
+  );
+  return (
+    <>
+      <button type="button" className="pill-btn" onClick={() => { setHh(hh0); setAbierto(true); }}>{etiqueta}</button>
+      {abierto && <PopupDetalle titulo={TITULO_BLOQUE[bloque]} url={`/api/tablero/bloque-detalle?${q}`}
+        excel={`tipo=bloque&${q}`} extra={extra} onClose={() => setAbierto(false)} />}
+    </>
   );
 }
 
@@ -293,17 +296,7 @@ function BotonDetalle({ k, periodo }) {
   );
 }
 
-function BotonComposicion({ fecha: dia, hora: hh }) {
-  const [abierto, setAbierto] = useState(false);
-  return (
-    <>
-      <button type="button" className="pill-btn" onClick={() => setAbierto(true)}>Ver cómo se compone</button>
-      {abierto && <DemandaDetalle fecha={dia} hora={hh} onClose={() => setAbierto(false)} />}
-    </>
-  );
-}
-
-function PotenciaParque({ p, esHoy }) {
+function PotenciaParque({ p, esHoy, fechaDia }) {
   if (!p) return null;
   const cuando = p.punta != null ? `a la hora de punta (${hora(p.instante)})` : `${esHoy ? "ahora" : "a las"} (${p.hora})`;
   return (
@@ -321,6 +314,7 @@ function PotenciaParque({ p, esHoy }) {
         fecha={`${p.unidades_curva} térmicas con curva potencia–temperatura de su zona; el resto, potencia efectiva oficial. `
           + "Los MW indisponibles difieren del bloque «Unidades indisponibles», que usa la potencia oficial. "
           + "No descuenta potencia limitada ni recurso renovable real."} />
+      <BotonBloque bloque="parque" fecha={fechaDia} hora={p.hora} />
     </div>
   );
 }
@@ -363,6 +357,7 @@ function Temperaturas({ temps, punta, fechaDia, esHoy }) {
         </table>
       </div>
       <Fuente rotulo="Temperatura" fecha={`zonas térmicas (POSTDES), ${fecha(fechaDia)}${consolidado ? "" : " · sin consolidar"}`} />
+      <BotonBloque bloque="temperaturas" fecha={fechaDia} />
     </div>
   );
 }
@@ -423,6 +418,7 @@ function Salud({ data }) {
           <ul>{cong.map((c) => <li key={c.unidad}>{c.unidad} · {c.central} · {num(c.mw, 2)} MW</li>)}</ul>
         </details>
       ) : <span>Sin señales HFD congeladas</span>}
+      <BotonBloque bloque="salud" etiqueta="Ver detalle" />
     </div>
   );
 }
@@ -745,7 +741,7 @@ function DiaPunta({ k, ancho }) {
                 <span className="mon-maxima-h"> a las {hora(d.hfd.maxima.hora)}</span></span>
                 : <span className="mon-nota">HFD sin datos para este día.</span>}
               <Fuente rotulo="HFD operativo" fecha="SCADA, demanda del SIN cada 15 min" />
-              {d.hfd && <BotonComposicion fecha={d.fecha} hora={hora(d.hfd.maxima.hora)} />}
+              {d.hfd && <BotonBloque bloque="demanda" fecha={d.fecha} hora={hora(d.hfd.maxima.hora)} />}
             </div>
             <div className="mon-maxima">
               <span className="mon-etq">Potencia de punta SMEC</span>
@@ -753,6 +749,7 @@ function DiaPunta({ k, ancho }) {
                 <span className="mon-maxima-h"> a las {hora(smec.detalle.fecha_hora)}</span></span>
                 : <span className="mon-nota">SMEC todavía no tiene este día.</span>}
               <Fuente rotulo="SMEC oficial" fecha="medición comercial (retiros)" />
+              {smec && <BotonBloque bloque="punta" fecha={d.dia_smec} />}
             </div>
           </div>
           {opciones && (

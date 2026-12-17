@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from ..potencia_efectiva import vigencia
+from . import bloques as B
 from . import fuentes as F
 from .config import Config, Indicador, cargar
 from .periodos import Periodo, Rango, ahora, resolver, ultimos_meses
@@ -207,6 +208,34 @@ def demanda_detalle(fecha_txt: str, hora_txt: str) -> dict[str, Any]:
     if h.minute % 15:
         raise ValueError("La hora debe ser múltiplo de 15 minutos.")
     return F.demanda_detalle(d, h.hour * 4 + h.minute // 15)
+
+
+def detalle_bloque(bloque: str, fecha_txt: str | None, hora_txt: str | None) -> dict[str, Any]:
+    """Pop-up de un bloque de «Operación del día»: misma forma que el detalle de un indicador."""
+    now = ahora()
+    if bloque == "salud":
+        return B.salud(ahora_sistema())
+    try:
+        d = datetime.strptime(fecha_txt or "", "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("Use fecha AAAA-MM-DD.")
+    if d > now.date():
+        raise ValueError("La fecha no puede ser futura.")
+    if bloque in ("demanda", "parque"):
+        try:
+            h = datetime.strptime(hora_txt or "", "%H:%M")
+        except ValueError:
+            raise ValueError("Use hora HH:MM.")
+        if bloque == "parque":
+            return B.parque(d, h.hour, now)
+        if h.minute % 15:
+            raise ValueError("La hora debe ser múltiplo de 15 minutos.")
+        return B.demanda(d, h.hour * 4 + h.minute // 15)
+    fn = {"curvas": lambda: B.curvas(d), "punta": lambda: B.punta(d), "temperaturas": lambda: B.temperaturas(d),
+          "indisponibles": lambda: B.indisponibles(d, now)}.get(bloque)
+    if fn is None:
+        raise ValueError(f"Bloque desconocido: «{bloque}».")
+    return fn()
 
 
 def dia(fecha_txt: str | None) -> dict[str, Any]:

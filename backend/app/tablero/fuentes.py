@@ -661,14 +661,20 @@ def temperatura_dia(dia: date) -> list[dict[str, Any]]:
              **TEMP.resumen_dia(vals[z["id"]])} for z in zonas if any(v is not None for v in vals[z["id"]])]
 
 
+def parque_unidades(dia: date, instante: datetime, ahora: datetime) -> tuple[list[dict[str, Any]], set[str]]:
+    """Unidades del parque (con su potencia por hora) y las que están indisponibles en el instante."""
+    unidades = POT.potencias_dia(dia)
+    eventos = _eventos(instante, instante + timedelta(seconds=1), ahora)
+    fuera = {e["cod"] for e in eventos if e["ini"] <= instante < e["fin"] or (e["fin"] == ahora and e["ini"] <= instante)}
+    return unidades, fuera
+
+
 def potencia_parque(dia: date, instante: datetime, ahora: datetime) -> dict[str, Any]:
     """Potencia efectiva del parque en un instante: térmicas a la temperatura de su zona (curva),
     el resto con la potencia efectiva del Excel; menos las unidades indisponibles en ese instante.
     Analítico: combina registro de eventos, curvas y temperatura (no es una cifra oficial)."""
     h = instante.hour
-    unidades = POT.potencias_dia(dia)
-    eventos = _eventos(instante, instante + timedelta(seconds=1), ahora)
-    fuera = {e["cod"] for e in eventos if e["ini"] <= instante < e["fin"] or (e["fin"] == ahora and e["ini"] <= instante)}
+    unidades, fuera = parque_unidades(dia, instante, ahora)
     term = [u for u in unidades if u["origen"] == "curva"]
     total = sum(u["horas"][h] or 0 for u in unidades)
     indisp = sum(u["horas"][h] or 0 for u in unidades if u["unidad"] in fuera)

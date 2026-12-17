@@ -201,3 +201,19 @@ def test_detalle_total_cuadra_con_la_cifra_y_pide_hora_valida(monkeypatch):
     monkeypatch.setattr(F, "DETALLES", {})
     with pytest.raises(ValueError, match="todavía no tiene detalle"):
         S.detalle_indicador("RF-01", None)
+
+
+def test_excel_de_un_popup_lleva_filas_total_y_nota():
+    import io
+
+    import openpyxl
+
+    from app.tablero.excel import libro
+    d = {"titulo": "Prueba: unidades", "periodo": "nov-2026", "fuente": "Registro · prueba", "nota": "una nota",
+         "columnas": [{"key": "unidad", "label": "Unidad"}, {"key": "mwh", "label": "MWh", "fmt": "dec2"}],
+         "filas": [{"unidad": "A", "mwh": 1.5}, {"unidad": "B", "mwh": 2.25}], "total": {"unidad": "Total", "mwh": 3.75}}
+    ws = openpyxl.load_workbook(io.BytesIO(libro(d).read())).active
+    filas = [[c.value for c in r] for r in ws.iter_rows()]
+    assert ws.title == "Prueba unidades"
+    assert filas[0][0] == "Prueba: unidades · nov-2026" and "una nota" in filas[1][0]
+    assert filas[2] == ["Unidad", "MWh"] and filas[-1] == ["Total", 3.75] and len(filas) == 6
