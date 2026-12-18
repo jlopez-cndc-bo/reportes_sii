@@ -1,0 +1,135 @@
+/* Tokens y fuente compartidos CNDC: temas Petróleo (defecto) y Grafito (data-paleta="coral"), cada uno claro y oscuro (data-theme). Fuente de verdad; se copia sin cambios a SIGE e Intranet. */
+/* Libre Franklin autoalojada (fuente variable, un archivo por subconjunto). */
+@font-face {
+  font-family: "Libre Franklin"; font-style: normal; font-weight: 400 800; font-display: swap;
+  src: url("/fonts/libre-franklin-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Libre Franklin"; font-style: normal; font-weight: 400 800; font-display: swap;
+  src: url("/fonts/libre-franklin-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Dirección «Operador de red»: riel verde azulado, fondo gris azulado, acento verde azulado,
+   ámbar sólo para la punta/máximo. Contrastes verificados (texto ≥4,5:1, bordes de controles ≥3:1). */
+:root {
+  color-scheme: light;
+  --font: "Libre Franklin", "Segoe UI", system-ui, sans-serif;
+  --bg: #eef3f5;
+  --tint: #e6eef1;          /* fondo del panel de consulta */
+  --tint-strong: #d5e6ea;   /* seleccionado / hover */
+  --panel: #ffffff;
+  --ink: #13262f;
+  --muted: #4a6672;
+  --muted-soft: #4f6b77;    /* ceros de tabla: ≥4.5:1 sobre blanco y sobre el fondo */
+  --line: #d5e0e5;
+  --line-soft: #e6eef1;
+  --line-strong: #6f8791;   /* bordes de controles: ≥3:1 */
+  --brand: #0a7e7e;         /* acción principal; texto blanco encima ≥4.5:1 */
+  --brand-dark: #086565;
+  --brand-ink: #ffffff;
+  --accent: #0a7e7e;
+  --accent-soft: #d8eeee;
+  --cat-1: #2a78d6; --cat-2: #1baf7a; --cat-3: #c28200; --cat-4: #008300; --cat-5: #4a3aa7; --cat-6: #e34948; --cat-7: #e87ba4; --cat-8: #eb6834; --cat-termo: #8094ac; --cat-otro: #7d93a1;
+  --chart-line: #0a7e7e; --chart-bar: #4f9a9a; --chart-bar-parcial: #2f7f7f; --chart-ink: #0b3142; --chart-punta: #f2a900;
+  --mark: #f2a900;          /* ámbar: sólo marca del reporte activo y la punta/máximo */
+  --ok: #0b7a5a;
+  --warn: #8a5a00;
+  --danger: #c0392b;
+  --ink-soft: #2e4650;      /* componentes del árbol y medidores del drill */
+  --hit: #fff3bf;           /* coincidencia del buscador del árbol */
+  --edited-bg: #e3f3ec;     /* celda corregida por un operador (HFD); va con el glifo * */
+  --danger-bg: #fdecea;
+  --danger-ink: #a11a15;
+  --danger-line: #f0b5b0;
+  --warn-bg: #fff7e0;
+  --warn-ink: #7a5600;
+  --warn-line: #f0d58a;
+  --overlay: rgba(11, 49, 66, .5);
+  --num: #13262f;
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --shadow-md: 0 8px 28px rgba(11, 49, 66, .2);
+  --page-bg: #eef3f5;       /* fondo de Monitores: las tarjetas blancas se despegan */
+  --card-shadow: 0 1px 2px rgba(11, 49, 66, .06), 0 6px 20px rgba(11, 49, 66, .06);
+  --good-bg: #e3f3ec;       /* comparación que mejora */
+  --good-ink: #0a6b4a;
+  --neutral-bg: #e9eff2;    /* comparación sin juicio (sube/baja) */
+  --rail: #0b3142;          /* riel de navegación */
+  --rail-ink: #dbe9ee;
+  --rail-muted: #a9c4cd;
+  --rail-hover: #124a60;
+  --rail-line: #1d4a5e;
+  font-family: var(--font);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1a22;
+  --tint: #0f2029;
+  --tint-strong: #1a3541;
+  --panel: #12262f;
+  --ink: #e6eef2;
+  --muted: #9db4bd;
+  --muted-soft: #8aa3ad;
+  --line: #24404c;
+  --line-soft: #1b3340;
+  --line-strong: #5f7f8c;
+  --brand: #25b7b7;
+  --brand-dark: #1a9c9c;
+  --brand-ink: #03171c;
+  --accent: #3cc4c4;
+  --accent-soft: #123a42;
+  --cat-1: #5aa2f0; --cat-2: #2fc58f; --cat-3: #f0b429; --cat-4: #3fbf3f; --cat-5: #a99bff; --cat-6: #f0716f; --cat-7: #f09abd; --cat-8: #f58a5b; --cat-termo: #9db0c6; --cat-otro: #6b97a6;
+  --chart-line: #25b7b7; --chart-bar: #3a7f8a; --chart-bar-parcial: #5aa8b2; --chart-ink: #e6f1f4; --chart-punta: #f2a900;
+  --mark: #f2a900;
+  --ok: #4fd1a1;
+  --warn: #f2c94c;
+  --danger: #ff8a80;
+  --ink-soft: #bcd0d8;
+  --hit: #5b4a00;
+  --edited-bg: #12372b;
+  --danger-bg: #3a1816;
+  --danger-ink: #ffb4ab;
+  --danger-line: #7a2f2a;
+  --warn-bg: #3a2e0b;
+  --warn-ink: #f2d98a;
+  --warn-line: #6b5416;
+  --overlay: rgba(0, 0, 0, .6);
+  --num: #e6eef2;
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, .5);
+  --page-bg: #0c1a22;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
+  --good-bg: #12372b;
+  --good-ink: #7be0ad;
+  --neutral-bg: #1a3541;
+  --rail: #071f2b;
+  --rail-ink: #dbe9ee;
+  --rail-muted: #8fb0bb;
+  --rail-hover: #0f3a4b;
+  --rail-line: #17394a;
+}
+
+/* Paleta alternativa «Grafito y coral» (data-paleta="coral"): sólo cambia color, nada de forma ni tipografía. */
+:root[data-paleta="coral"]:not([data-theme="dark"]) {
+  --bg: #f4f4f2; --tint: #ecece9; --tint-strong: #e0dfdb;
+  --ink: #1b1f22; --muted: #585d61; --muted-soft: #565b5f; --ink-soft: #3a4044; --num: #1b1f22;
+  --line: #dcdcd8; --line-soft: #ecece9; --line-strong: #85898c;
+  --brand: #b83a09; --brand-dark: #9a3412; --accent: #b83a09; --accent-soft: #fbe6dc;
+  --chart-line: #b83a09; --chart-bar: #c2703f; --chart-bar-parcial: #9a3412; --chart-ink: #1f2428;
+  --overlay: rgba(31, 36, 40, .5); --shadow-md: 0 8px 28px rgba(31, 36, 40, .2);
+  --page-bg: #f4f4f2; --card-shadow: 0 1px 2px rgba(31, 36, 40, .06), 0 6px 20px rgba(31, 36, 40, .06);
+  --neutral-bg: #ececea;
+  --rail: #1f2428; --rail-ink: #e6e8ea; --rail-muted: #adb3b8; --rail-hover: #333a40; --rail-line: #3a4147;
+}
+:root[data-paleta="coral"][data-theme="dark"] {
+  --bg: #151718; --tint: #1a1d1f; --tint-strong: #272b2e; --panel: #1e2224;
+  --ink: #eeeeec; --muted: #a8adb1; --muted-soft: #9a9fa3; --ink-soft: #cfd3d6; --num: #eeeeec;
+  --line: #33383b; --line-soft: #272b2e; --line-strong: #6f757a;
+  --brand: #fb8a5c; --brand-dark: #e8703f; --brand-ink: #1a0c05; --accent: #fb8a5c; --accent-soft: #3a2218;
+  --chart-line: #fb8a5c; --chart-bar: #c27a52; --chart-bar-parcial: #e8703f; --chart-ink: #eeeeec;
+  --page-bg: #151718; --neutral-bg: #272b2e;
+  --rail: #101213; --rail-ink: #e6e8ea; --rail-muted: #9aa0a5; --rail-hover: #262b2e; --rail-line: #2a2f32;
+}

@@ -2,7 +2,7 @@
 //   Rail (módulos + reportes) · QueryPanel (consulta) · resultados.
 // Rail y QueryPanel se comprimen a una franja; el estado vive en App y se
 // comparte por contexto para que sea el mismo en los tres módulos.
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import cndcLogo from "./assets/cndc-logo-azul.png";
 import { Chevrons, Help } from "./icons";
 import { tieneTotales } from "./numFormat";
@@ -28,6 +28,9 @@ export function Rail({ grupos, reports, activeId, onPick }) {
   const oracleOk = sh.health && sh.health.oracle === "conectado";
   const [tema, alternarTema] = useTema();
   const [paleta, cambiarPaleta] = usePaleta();
+  // Enlaces del portal CNDC (SIGE, Intranet): public/portal.json, editable en el servidor sin recompilar.
+  const [portal, setPortal] = useState({});
+  useEffect(() => { fetch("/portal.json").then((r) => (r.ok ? r.json() : {})).then(setPortal).catch(() => {}); }, []);
 
   if (!sh.railOpen) {
     return (
@@ -79,6 +82,8 @@ export function Rail({ grupos, reports, activeId, onPick }) {
         </span>
         <div className="rail-btns">
           <button type="button" className="pill-btn" onClick={sh.openHelp} aria-label="Guía rápida" title="Guía rápida">Guía</button>
+          {portal.sige && <a className="pill-btn" href={portal.sige} title="Ir a SIGE">SIGE</a>}
+          {portal.intranet && <a className="pill-btn" href={portal.intranet} title="Ir a la Intranet">Intranet</a>}
         </div>
         <div className="rail-tema">
           <select aria-label="Paleta" value={paleta} onChange={(e) => cambiarPaleta(e.target.value)}>
