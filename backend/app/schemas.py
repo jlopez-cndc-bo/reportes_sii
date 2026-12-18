@@ -137,6 +137,9 @@ class HorasDisponibilidadRequest(BaseModel):
         description="'componente' (una fila por componente con eventos) o 'central' "
                     "(% por central ponderado por la potencia efectiva oficial).",
     )
+    decimales: int = Field(
+        2, ge=2, le=6, description="Decimales de las horas (2 por defecto; 6 para no perder minutos)."
+    )
 
 
 class HorasNoDisponibilidadRequest(BaseModel):
@@ -152,6 +155,9 @@ class HorasNoDisponibilidadRequest(BaseModel):
     agregado: bool = Field(
         False, description="Fusiona eventos consecutivos contiguos del mismo componente."
     )
+    decimales: int = Field(
+        2, ge=2, le=6, description="Decimales de las horas (2 por defecto; 6 para no perder minutos)."
+    )
 
 
 class HorasTipoOperacionRequest(BaseModel):
@@ -166,6 +172,9 @@ class HorasTipoOperacionRequest(BaseModel):
     modo: str = Field(
         "agregado",
         description="'agregado': suma todos los tipos activos. 'desagregado': una columna por tipo.",
+    )
+    decimales: int = Field(
+        2, ge=2, le=6, description="Decimales de las horas (2 por defecto; 6 para no perder minutos)."
     )
     tipos_operacion: TiposOperacionFlags = TiposOperacionFlags(
         op_normal=True, pot_limitada=True, programada=True,

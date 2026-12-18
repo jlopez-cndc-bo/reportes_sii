@@ -30,7 +30,7 @@ _SQL_AGREGADO = """
 SELECT o.codigo_objeto, o.cte_elemento, a.id_elemento, a.fecha_key, a.tiempo
   FROM (SELECT id_elemento,
                TO_CHAR(TRUNC(fecha, :pmodel), :pfmt) fecha_key,
-               ROUND(SUM(tiempo) * 24, 2) tiempo
+               ROUND(SUM(tiempo) * 24, :dec) tiempo
           FROM (SELECT id_elemento, fecha,
                        (NVL(hora_salida, SYSDATE) - hora_ingreso) tiempo
                   FROM dc_eventos
@@ -49,7 +49,7 @@ SELECT o.codigo_objeto, o.cte_elemento, a.id_elemento, a.fecha_key,
   FROM (SELECT id_elemento,
                TO_CHAR(TRUNC(fecha, :pmodel), :pfmt) fecha_key,
                id_tipo_operacion tipo_op,
-               ROUND(SUM(tiempo) * 24, 2) tiempo
+               ROUND(SUM(tiempo) * 24, :dec) tiempo
           FROM (SELECT id_elemento, fecha, id_tipo_operacion,
                        (NVL(hora_salida, SYSDATE) - hora_ingreso) tiempo
                   FROM dc_eventos
@@ -90,7 +90,9 @@ def report(
     f2: datetime,
     unidades: list[int],
     tipos_op: TiposOperacion,
+    decimales: int = 2,
 ) -> dict[str, Any]:
+    decimales = max(2, min(6, int(decimales)))
     periodo = periodo.lower()
     if periodo not in _PERIODO:
         raise ValueError(f"Período inválido: {periodo}")
@@ -100,7 +102,7 @@ def report(
     in_sql, binds = in_clause(unidades)
     tmpl = _SQL_DESAGREGADO if desagregado else _SQL_AGREGADO
     sql = tmpl.format(rango=cfg["rango"], in_sql=in_sql)
-    binds.update({"f1": f1, "f2": f2, "pmodel": cfg["trunc"], "pfmt": cfg["fmt"]})
+    binds.update({"f1": f1, "f2": f2, "pmodel": cfg["trunc"], "pfmt": cfg["fmt"], "dec": decimales})
     binds.update(tipos_op.binds())
     rows = query(sql, binds)
 
@@ -135,7 +137,7 @@ def report(
         else:
             col_defs.append((key, hdr))
     for col, hdr in col_defs:
-        columns.append({"key": col, "label": hdr, "format": "0.00"})
+        columns.append({"key": col, "label": hdr, "format": "0." + "0" * decimales})
 
     # Armar filas rellenando 0 donde no hay dato.
     filas: list[dict[str, Any]] = []

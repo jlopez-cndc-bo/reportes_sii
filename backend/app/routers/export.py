@@ -57,7 +57,7 @@ def _xlsx_response(result: dict, label: str, f1, f2) -> StreamingResponse:
 def exp_horas_disponibilidad(req: HorasDisponibilidadRequest):
     _validar(req.fecha_inicio, req.fecha_fin, MAX_DIAS_EVENTOS)
     res = _guard(disponibilidad_fn(req.nivel), req.fecha_inicio, req.fecha_fin,
-                 req.unidades, req.ip, req.inf)
+                 req.unidades, req.ip, req.inf, decimales=req.decimales)
     label = "Disponibilidad por central" if req.nivel == "central" else "Disponibilidad por componente"
     return _xlsx_response(res, label, req.fecha_inicio, req.fecha_fin)
 
@@ -69,7 +69,8 @@ def exp_horas_disponibilidad(req: HorasDisponibilidadRequest):
 def exp_horas_no_disponibilidad(req: HorasNoDisponibilidadRequest):
     _validar(req.fecha_inicio, req.fecha_fin, MAX_DIAS_EVENTOS)
     res = _guard(horas_no_disponibilidad.report, req.fecha_inicio, req.fecha_fin,
-                 req.unidades, req.ip, req.inf, req.opn, req.plim, req.agregado)
+                 req.unidades, req.ip, req.inf, req.opn, req.plim, req.agregado,
+                 decimales=req.decimales)
     return _xlsx_response(res, "Eventos", req.fecha_inicio, req.fecha_fin)
 
 
@@ -96,7 +97,7 @@ def exp_horas_tipo_operacion(req: HorasTipoOperacionRequest):
              MAX_DIAS_DIARIO if req.periodo == "dia" else None)
     res = _guard(horas_tipo_operacion.report, req.periodo, req.modo,
                  req.fecha_inicio, req.fecha_fin, req.unidades,
-                 _tipos(req.tipos_operacion))
+                 _tipos(req.tipos_operacion), req.decimales)
     return _xlsx_response(res, "Horas por tipo de operación", req.fecha_inicio, req.fecha_fin)
 
 

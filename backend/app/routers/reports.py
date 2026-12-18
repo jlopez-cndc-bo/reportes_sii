@@ -116,6 +116,7 @@ def rpt_horas_disponibilidad(req: HorasDisponibilidadRequest):
     return _guard(
         disponibilidad_fn(req.nivel),
         req.fecha_inicio, req.fecha_fin, req.unidades, req.ip, req.inf,
+        decimales=req.decimales,
     )
 
 
@@ -141,6 +142,7 @@ def rpt_horas_no_disponibilidad(req: HorasNoDisponibilidadRequest):
         horas_no_disponibilidad.report,
         req.fecha_inicio, req.fecha_fin, req.unidades,
         req.ip, req.inf, req.opn, req.plim, req.agregado,
+        decimales=req.decimales,
     )
 
 
@@ -179,7 +181,7 @@ def rpt_horas_tipo_operacion(req: HorasTipoOperacionRequest):
     return _guard(
         horas_tipo_operacion.report,
         req.periodo, req.modo, req.fecha_inicio, req.fecha_fin,
-        req.unidades, _tipos(req.tipos_operacion),
+        req.unidades, _tipos(req.tipos_operacion), req.decimales,
     )
 
 

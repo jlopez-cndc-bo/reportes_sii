@@ -27,6 +27,15 @@ const OP_COMPONENTES = {
 const maskForOps = (ops) =>
   ops.reduce((m, o) => m | (OP_COMPONENTES[o] || 0), 0) || COMPONENTES_GENERADOR;
 
+// Decimales de las horas: 6 evita perder minutos al usarlas en cálculos.
+const OPT_DECIMALES = {
+  type: "radio", key: "decimales", label: "Decimales",
+  options: [
+    { value: 2, label: "2" },
+    { value: 6, label: "6 (sin perder minutos)" },
+  ],
+};
+
 export const REPORTS = [
   {
     id: "horas-disponibilidad",
@@ -37,7 +46,7 @@ export const REPORTS = [
     componentesFor: (o) => (o.nivel === "central" ? COMPONENTES_GENERADOR
       : maskForOps([o.ip && 155, o.inf && 156].filter(Boolean))),
     descripcion: "% del período disponible y horas desconectadas por indisponibilidad programada o forzada. Por componente: sólo los que tuvieron eventos. Por central: todas sus unidades, ponderadas por su potencia efectiva oficial.",
-    defaults: { nivel: "componente", ip: true, inf: true },
+    defaults: { nivel: "componente", ip: true, inf: true, decimales: 2 },
     options: [
       {
         type: "radio", key: "nivel", label: "Nivel",
@@ -46,6 +55,7 @@ export const REPORTS = [
           { value: "central", label: "Central" },
         ],
       },
+      OPT_DECIMALES,
       { type: "checkbox", key: "ip", label: "Programada" },
       { type: "checkbox", key: "inf", label: "Forzada" },
     ],
@@ -56,6 +66,7 @@ export const REPORTS = [
       ip: opt.ip,
       inf: opt.inf,
       nivel: opt.nivel,
+      decimales: Number(opt.decimales),
     }),
   },
   {
@@ -66,8 +77,9 @@ export const REPORTS = [
     componentesFor: (o) => maskForOps(
       [o.ip && 155, o.inf && 156, o.opn && 152, o.plim && 153].filter(Boolean)),
     descripcion: "Cada evento con su hora de ingreso y salida, tipo de operación, causa y restricción de gas.",
-    defaults: { ip: true, inf: true, opn: false, plim: false, agregado: false },
+    defaults: { ip: true, inf: true, opn: false, plim: false, agregado: false, decimales: 2 },
     options: [
+      OPT_DECIMALES,
       { type: "checkbox", key: "ip", label: "Programada" },
       { type: "checkbox", key: "inf", label: "Forzada" },
       { type: "checkbox", key: "opn", label: "Operación normal" },
@@ -87,6 +99,7 @@ export const REPORTS = [
       opn: opt.opn,
       plim: opt.plim,
       agregado: opt.agregado,
+      decimales: Number(opt.decimales),
     }),
   },
   {
@@ -101,6 +114,7 @@ export const REPORTS = [
     defaults: {
       periodo: "dia",
       modo: "agregado",
+      decimales: 2,
       op_normal: true, pot_limitada: true, programada: true,
       forzada: true, prueba: true, reprogramacion: true,
     },
@@ -120,6 +134,7 @@ export const REPORTS = [
           { value: "desagregado", label: "Una por tipo" },
         ],
       },
+      OPT_DECIMALES,
       { type: "checkbox", key: "op_normal", label: "Operación normal" },
       { type: "checkbox", key: "pot_limitada", label: "Potencia limitada" },
       { type: "checkbox", key: "programada", label: "Programada" },
@@ -133,6 +148,7 @@ export const REPORTS = [
       unidades: getIds("componente"),
       periodo: opt.periodo,
       modo: opt.modo,
+      decimales: Number(opt.decimales),
       tipos_operacion: {
         op_normal: opt.op_normal,
         pot_limitada: opt.pot_limitada,

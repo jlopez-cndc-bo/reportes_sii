@@ -14,8 +14,8 @@ from ..sqlutil import in_clause
 _SQL = """
 SELECT id_elemento,
        o.codigo_objeto,
-       ROUND(((total - t1) / total) * 100, 2) horas,
-       ROUND(t1, 2)                            hora_desconectadas,
+       ROUND(((total - t1) / total) * 100, :dec) horas,
+       ROUND(t1, :dec)                         hora_desconectadas,
        total,
        hora_ingreso,
        NVL(hora_salida, :f2) hora_salida,
@@ -80,7 +80,9 @@ def report(
     opn: bool = False,
     plim: bool = False,
     agregado: bool = False,
+    decimales: int = 2,
 ) -> dict[str, Any]:
+    decimales = max(2, min(6, int(decimales)))
     in_sql, binds = in_clause(unidades)
     sql = _SQL.format(in_sql=in_sql)
     ini = f1.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -93,6 +95,7 @@ def report(
             "forz": TipoOperacion.FORZADA if inf else 0,
             "opn": TipoOperacion.OP_NORMAL if opn else 0,
             "plim": TipoOperacion.POT_LIMITADA if plim else 0,
+            "dec": decimales,
         }
     )
     rows = query(sql, binds)
@@ -103,7 +106,7 @@ def report(
         {"key": "hora_ingreso", "label": "Hora Ingreso", "format": "datetime"},
         {"key": "hora_salida", "label": "Hora Salida", "format": "datetime"},
         {"key": "id_tipo_operacion", "label": "Tipo Operación"},
-        {"key": "hora_desconectadas", "label": "Horas Desconectadas", "format": "0.00"},
+        {"key": "hora_desconectadas", "label": "Horas Desconectadas", "format": "0." + "0" * decimales},
         {"key": "causa", "label": "Causa"},
         {"key": "restric_gas", "label": "Restric Gas?"},
         {"key": "potencia_limitada", "label": "Pot. Lim", "format": "0.00"},

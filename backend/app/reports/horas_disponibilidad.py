@@ -15,8 +15,8 @@ from .potencia_temperatura import NOTA_SIN_OFICIAL, efectiva_dia
 _SQL = """
 SELECT id_elemento,
        o.codigo_objeto,
-       ROUND(((total - t1) / total) * 100, 2) horas,
-       ROUND(t1, 2)                            hora_desconectadas,
+       ROUND(((total - t1) / total) * 100, :dec) horas,
+       ROUND(t1, :dec)                         hora_desconectadas,
        total
   FROM (SELECT id_elemento,
                SUM(tipo_ind) t1,
@@ -40,7 +40,9 @@ def report(
     unidades: list[int],
     ip: bool = True,
     inf: bool = True,
+    decimales: int = 2,
 ) -> dict[str, Any]:
+    decimales = max(2, min(6, int(decimales)))
     in_sql, binds = in_clause(unidades)
     sql = _SQL.format(in_sql=in_sql)
     ini = f1.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -51,14 +53,16 @@ def report(
             "f2": fin,
             "pro": TipoOperacion.PROGRAMADA if ip else 0,
             "forz": TipoOperacion.FORZADA if inf else 0,
+            "dec": decimales,
         }
     )
     rows = query(sql, binds)
+    fmt = "0." + "0" * decimales
     columns = [
         {"key": "codigo_objeto", "label": "Componente"},
-        {"key": "horas", "label": "Disponibilidad (%)", "format": "0.00", "sinTotal": True},
-        {"key": "hora_desconectadas", "label": "Horas Desconectadas", "format": "0.00"},
-        {"key": "total", "label": "Horas Periodo", "format": "0.00", "sinTotal": True},
+        {"key": "horas", "label": "Disponibilidad (%)", "format": fmt, "sinTotal": True},
+        {"key": "hora_desconectadas", "label": "Horas Desconectadas", "format": fmt},
+        {"key": "total", "label": "Horas Periodo", "format": fmt, "sinTotal": True},
     ]
     return {"table": "DIA", "columns": columns, "rows": rows}
 
@@ -69,6 +73,7 @@ def report_central(
     unidades: list[int],
     ip: bool = True,
     inf: bool = True,
+    decimales: int = 2,
 ) -> dict[str, Any]:
     """% de disponibilidad por central, ponderado por la potencia efectiva oficial.
 
@@ -77,6 +82,8 @@ def report_central(
     unidades: las que no tuvieron eventos 155/156 cuentan 100 %. Pesos de la
     vigencia que rige el día de inicio; sin Excel ese día, ver potencia_temperatura.efectiva_dia.
     """
+    decimales = max(2, min(6, int(decimales)))
+    fmt = "0." + "0" * decimales
     if not (ip or inf):
         raise ValueError("Marque Programada y/o Forzada.")
     marcados = query(
@@ -92,9 +99,9 @@ def report_central(
     columns = [
         {"key": "central", "label": "Central"},
         {"key": "unidades", "label": "Unidades", "format": "num"},
-        {"key": "disponibilidad", "label": "Disponibilidad (%)", "format": "0.00", "sinTotal": True},
-        {"key": "hora_desconectadas", "label": "Horas Desconectadas", "format": "0.00"},
-        {"key": "total", "label": "Horas Periodo", "format": "0.00", "sinTotal": True},
+        {"key": "disponibilidad", "label": "Disponibilidad (%)", "format": fmt, "sinTotal": True},
+        {"key": "hora_desconectadas", "label": "Horas Desconectadas", "format": fmt},
+        {"key": "total", "label": "Horas Periodo", "format": fmt, "sinTotal": True},
     ]
     if not centrales:
         return {"table": "CENTRAL", "columns": columns, "rows": [],
@@ -107,7 +114,7 @@ def report_central(
         + ", ".join(f":{k}" for k in binds) + ")", binds)]
     # Horas desconectadas por unidad con la misma consulta del nivel Componente.
     horas = {r["codigo_objeto"]: r["hora_desconectadas"] or 0
-             for r in report(f1, f2, ids, ip, inf)["rows"]}
+             for r in report(f1, f2, ids, ip, inf, decimales)["rows"]}
 
     pef, _ = efectiva_dia(unidades_central, f1.date())
     rows = []
@@ -120,9 +127,9 @@ def report_central(
         if pesos:
             total_mw = sum(pesos.values())
             disp = round(sum(p * (horas_periodo - horas.get(c, 0)) for c, p in pesos.items())
-                         / (horas_periodo * total_mw) * 100, 2)
+                         / (horas_periodo * total_mw) * 100, decimales)
         rows.append({"central": central, "unidades": len(pesos), "disponibilidad": disp,
-                     "hora_desconectadas": round(h, 2), "total": horas_periodo})
+                     "hora_desconectadas": round(h, decimales), "total": horas_periodo})
     return {"table": "CENTRAL", "columns": columns, "rows": rows,
             "aviso": _aviso_central(vig, fuera, f2.date())}
 
