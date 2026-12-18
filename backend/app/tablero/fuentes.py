@@ -57,6 +57,77 @@ def _calidad_smec(dias_con_dato: int, r: Rango) -> tuple[str, str | None]:
     return "parcial", f"SMEC tiene {dias_con_dato} de {r.dias()} días cargados."
 
 
+# ───────────────────── SIN · HFD (demanda = suma de departamentos) ─────────────────────
+
+_HFD_DESDE = date(2025, 1, 20)  # primer día de GE30 en la base; antes no hay demanda HFD
+
+
+def demanda_hfd(desde: date, hasta: date) -> dict[date, list[float | None]]:
+    """Demanda del SIN por día (96 MW): suma de los elementos de demanda_departamento_conf, con signo.
+
+    Misma cuenta que SCADA HFD «Demanda por departamento». Un día cuyo catálogo tiene menos del 90 %
+    de sus elementos con lectura (p. ej. TD30 antes de 2025-12-20) no se cuenta: daría una suma falsa.
+    """
+    out: dict[date, list[float | None]] = {}
+    d0 = max(desde, _HFD_DESDE)
+    while d0 <= hasta:
+        d1 = min(d0 + timedelta(days=C.R.MAX_DIAS - 1), hasta)
+        gen = {(f["fecha"].date(), int(f["id"])): f for f in C._lecturas("generadores", d0, d1)}
+        tra = {(f["fecha"].date(), int(f["id"])): f for f in C._lecturas("transferencias", d0, d1)}
+        confs = query("""SELECT c.id_elemento, c.signo, c.type_c, c.fecha_inicio, c.fecha_fin
+                           FROM spectrum.demanda_departamento_conf c
+                          WHERE c.fecha_inicio <= :b AND (c.fecha_fin IS NULL OR c.fecha_fin >= :a)""",
+                      {"a": d0, "b": d1})
+        d = d0
+        while d <= d1:
+            conf = [c for c in confs if c["fecha_inicio"].date() <= d
+                    and (c["fecha_fin"] is None or c["fecha_fin"].date() >= d)]
+            series = []
+            for c in conf:
+                f = (gen if c["type_c"] == 1 else tra).get((d, int(c["id_elemento"])))
+                if f and any(f[p] is not None for p in C._P):
+                    signo = int(c["signo"])
+                    series.append([None if f[p] is None else signo * float(f[p]) for p in C._P])
+            if conf and len(series) >= 0.9 * len(conf):
+                out[d] = C.sumar(series)
+            d += timedelta(days=1)
+        d0 = d1 + timedelta(days=1)
+    return out
+
+
+def _dias_hfd(r: Rango) -> dict[date, list[float | None]]:
+    return demanda_hfd(r.desde.date(), (r.hasta - timedelta(microseconds=1)).date())
+
+
+def _calidad_hfd(dias: int, r: Rango) -> tuple[str, str | None]:
+    if dias >= r.dias():
+        return "completo", None
+    return "parcial", f"HFD tiene {dias} de {r.dias()} días con la demanda completa."
+
+
+def hfd_potencia_punta(r: Rango) -> dict[str, Any]:
+    """Mayor demanda del SIN (suma de departamentos) en un intervalo de 15 min del rango."""
+    dias = _dias_hfd(r)
+    mejor = max(((v, d, i) for d, vals in dias.items() for i, v in enumerate(vals) if v is not None),
+                default=None)
+    if mejor is None:
+        return _punto(None, nota="HFD sin datos en el periodo.")
+    v, d, i = mejor
+    cal, nota = _calidad_hfd(len(dias), r)
+    return _punto(v, max(dias), cal, nota,
+                  fecha_hora=_iso(datetime.combine(d, datetime.min.time()) + timedelta(minutes=15 * i)))
+
+
+def hfd_demanda_energia(r: Rango) -> dict[str, Any]:
+    """Energía de la demanda del SIN en GWh (MW × 0,25 h por lectura de 15 min)."""
+    dias = _dias_hfd(r)
+    mwh = sum(v for vals in dias.values() for v in vals if v is not None) * 0.25
+    if not dias:
+        return _punto(None, nota="HFD sin datos en el periodo.")
+    cal, nota = _calidad_hfd(len(dias), r)
+    return _punto(mwh / 1000, max(dias), cal, nota, mwh=mwh)
+
+
 # ─────────────────────────────── SIN · SMEC ───────────────────────────────
 
 def smec_potencia_punta(r: Rango) -> dict[str, Any]:
@@ -192,6 +263,30 @@ def detalle_demanda_energia(r: Rango) -> dict[str, Any]:
     return {"columnas": [_COL_FECHA, {"key": "kwh", "label": "Energía de retiros (kWh)", "fmt": "exacto"}],
             "filas": out, "total": {"fecha": "Total del periodo", "kwh": tot} if out else None,
             "nota": "La tarjeta muestra este total en GWh (kWh ÷ 1.000.000)."}
+
+
+def detalle_hfd_potencia_punta(r: Rango) -> dict[str, Any]:
+    out = []
+    for d, vals in sorted(_dias_hfd(r).items()):
+        con = [(v, i) for i, v in enumerate(vals) if v is not None]
+        v, i = max(con)
+        out.append({"fecha": d.isoformat(), "hora": C._LABELS[i], "mw": v})
+    if out:
+        max(out, key=lambda x: x["mw"])["destacada"] = True
+    return {"columnas": [_COL_FECHA, {"key": "hora", "label": "Hora de la punta del día"},
+                         {"key": "mw", "label": "Demanda máxima (MW)", "fmt": "dec2"}],
+            "filas": out, "total": None,
+            "nota": "Demanda del SIN = suma de los departamentos (SCADA HFD «Demanda por departamento»). "
+                    "La cifra de la tarjeta es el mayor valor de la columna (fila resaltada)."}
+
+
+def detalle_hfd_demanda_energia(r: Rango) -> dict[str, Any]:
+    out = [{"fecha": d.isoformat(), "mwh": sum(v for v in vals if v is not None) * 0.25}
+           for d, vals in sorted(_dias_hfd(r).items())]
+    tot = sum(x["mwh"] for x in out)
+    return {"columnas": [_COL_FECHA, {"key": "mwh", "label": "Energía de la demanda (MWh)", "fmt": "dec2"}],
+            "filas": out, "total": {"fecha": "Total del periodo", "mwh": tot} if out else None,
+            "nota": "Σ MW × 0,25 h de la demanda por departamento (HFD). La tarjeta muestra el total en GWh (MWh ÷ 1.000)."}
 
 
 def detalle_perdidas(r: Rango) -> dict[str, Any]:
@@ -691,6 +786,8 @@ def potencia_parque(dia: date, instante: datetime, ahora: datetime) -> dict[str,
 
 
 METRICAS = {
+    "hfd_potencia_punta": hfd_potencia_punta,
+    "hfd_demanda_energia": hfd_demanda_energia,
     "smec_potencia_punta": smec_potencia_punta,
     "smec_demanda_energia": smec_demanda_energia,
     "op_disponibilidad": op_disponibilidad,
@@ -708,6 +805,8 @@ CON_AHORA = {"op_disponibilidad", "op_horas", "op_energia", "op_horas_gas"}
 
 # Detalle de cada métrica (SIN, Operación y Fallas). Misma firma que la métrica; sin entrada = «sin detalle todavía».
 DETALLES = {
+    "hfd_potencia_punta": detalle_hfd_potencia_punta,
+    "hfd_demanda_energia": detalle_hfd_demanda_energia,
     "smec_potencia_punta": detalle_potencia_punta,
     "smec_demanda_energia": detalle_demanda_energia,
     "smec_perdidas": detalle_perdidas,

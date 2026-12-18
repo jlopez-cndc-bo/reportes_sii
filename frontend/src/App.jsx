@@ -34,8 +34,7 @@ function HelpModal({ onClose }) {
         <div className="modal-body">
           <h3>Monitores</h3>
           <p><b>Operación del día</b> (hoy por defecto; elija otra fecha arriba): demanda del SIN
-             (HFD), potencia de punta (SMEC; si aún no tiene el día, muestra el último cargado con su
-             fecha), unidades indisponibles, potencia del parque estimada a la temperatura real,
+             (HFD), potencia de punta (la mayor demanda del día, también HFD por departamento), unidades indisponibles, potencia del parque estimada a la temperatura real,
              temperatura por zona térmica, curvas del día y alertas. Debajo, los
              <b> indicadores del período</b> elegido, independientes de esa fecha, con su
              comparación contra el periodo anterior y el mismo del año anterior y la tendencia de 12 meses. Cada cifra dice de qué dato sale (SMEC oficial, HFD operativo o registro

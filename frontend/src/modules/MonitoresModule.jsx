@@ -1,4 +1,4 @@
-// Tablero «Monitores»: la operación de un día (HFD, punta SMEC, indisponibilidades), cómo fue el periodo
+// Tablero «Monitores»: la operación de un día (HFD, punta de la demanda HFD, indisponibilidades), cómo fue el periodo
 // (tres monitores con comparaciones y tendencia) y si los datos están al día.
 // Cada cifra lleva su nivel de dato y su fecha; sin meta aprobada no hay semáforo.
 import { conTemaClaro } from "../tema";
@@ -88,9 +88,6 @@ function Dia() {
         <h2 id="mon-dia-t">Operación del día</h2>
         <label className="mon-fecha"><span className="sr-only">Fecha</span>
           <input type="date" value={dia} max={hoy} onChange={(e) => e.target.value && setDia(e.target.value)} /></label>
-        {ahoraData?.smec_ultimo_dia && dia !== ahoraData.smec_ultimo_dia && (
-          <button type="button" className="pill-btn" onClick={() => setDia(ahoraData.smec_ultimo_dia)}>Último día SMEC</button>
-        )}
         {!esHoy && <button type="button" className="pill-btn" onClick={() => setDia(hoy)}>Hoy</button>}
         <span className="mon-meta">
           {data ? `Consultado ${hora(data.generado)}` : "Cargando…"}
@@ -151,11 +148,11 @@ function Dia() {
                   {num(data.punta.valor, 1)} <span className="mon-unidad">MW</span></Cifra></div>
                 <div className="mon-sub">a las {hora(data.punta.detalle.fecha_hora)}
                   {data.energia.valor != null && <> · Demanda de energía <b>{num(data.energia.valor * 1000, 1)} MWh</b></>}</div>
-                <Fuente rotulo="SMEC oficial" fecha={`retiros del ${fecha(data.dia_smec)}`} />
+                <Fuente rotulo="HFD operativo" fecha={`demanda por departamento del ${fecha(data.dia_smec)}`} />
                 <BotonBloque bloque="punta" fecha={data.dia_smec} />
               </> : <>
-                <p className="mon-nota">SMEC todavía no tiene este día: se carga al cerrar la transacción diaria.</p>
-                <Fuente rotulo="SMEC oficial" fecha={`último día cargado ${fecha(ahoraData?.smec_ultimo_dia)}`} />
+                <p className="mon-nota">HFD todavía no tiene la demanda completa de este día.</p>
+                <Fuente rotulo="HFD operativo" fecha={fecha(data.fecha)} />
               </>}
             </div>
             <div className="mon-bloque">
@@ -259,7 +256,7 @@ function DetalleIndicador({ k, periodo, onClose }) {
 
 const TITULO_BLOQUE = {
   demanda: "Composición de la demanda SCADA", curvas: "Curvas HFD del día", indisponibles: "Unidades indisponibles",
-  parque: "Potencia del parque por unidad", punta: "Potencia de punta SMEC", temperaturas: "Temperatura por zona térmica",
+  parque: "Potencia del parque por unidad", punta: "Potencia de punta (demanda HFD)", temperaturas: "Temperatura por zona térmica",
   salud: "Salud de los datos",
 };
 const HORAS_BLOQUE = {

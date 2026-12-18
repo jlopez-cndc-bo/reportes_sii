@@ -239,7 +239,7 @@ def detalle_bloque(bloque: str, fecha_txt: str | None, hora_txt: str | None) -> 
 
 
 def dia(fecha_txt: str | None) -> dict[str, Any]:
-    """Operación de un día: curvas HFD, punta y energía oficiales SMEC e indisponibilidades."""
+    """Operación de un día: curvas HFD, punta y energía de la demanda HFD e indisponibilidades."""
     now = ahora()
     try:
         d = datetime.strptime(fecha_txt, "%Y-%m-%d").date() if fecha_txt else now.date()
@@ -253,23 +253,16 @@ def dia(fecha_txt: str | None) -> dict[str, Any]:
 
     def calc():
         f_hfd = _pool.submit(F.hfd_dia, d, cargar().limites.hfd_cobertura_minima)
-        f_punta = _pool.submit(F.smec_potencia_punta, r)
-        f_ener = _pool.submit(F.smec_demanda_energia, r)
+        f_punta = _pool.submit(F.hfd_potencia_punta, r)
+        f_ener = _pool.submit(F.hfd_demanda_energia, r)
         f_ind = _pool.submit(F.unidades_indisponibles, now) if hoy else _pool.submit(F.indisponibles_dia, d, now)
         f_temp = _pool.submit(F.temperatura_dia, d)
-        punta, energia, dia_smec = f_punta.result(), f_ener.result(), d
+        punta, energia, dia_smec = f_punta.result(), f_ener.result(), d  # dia_smec: clave heredada del front
         temps = f_temp.result()
         # Temperatura de cada zona en la hora que contiene el intervalo de la punta (mismo día).
         hp = int(punta["detalle"]["fecha_hora"][11:13]) if punta["valor"] is not None else None
         for t in temps:
             t["a_la_punta"] = t["valores"][hp] if hp is not None else None
-        if punta["valor"] is None:
-            # SMEC se carga al cerrar la transacción diaria: se muestra su último día, rotulado.
-            ultimo = F.smec_ultimo_dia()
-            if ultimo and ultimo < d:
-                ru = Rango(datetime.combine(ultimo, datetime.min.time()),
-                           datetime.combine(ultimo + timedelta(days=1), datetime.min.time()), "")
-                punta, energia, dia_smec = F.smec_potencia_punta(ru), F.smec_demanda_energia(ru), ultimo
         # Potencia del parque: en la hora de punta (si la punta es del día) o en la última hora con
         # temperatura (hoy). Margen = disponible − punta, sólo con la punta del mismo día.
         instante = None

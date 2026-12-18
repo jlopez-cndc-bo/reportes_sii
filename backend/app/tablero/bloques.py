@@ -100,25 +100,12 @@ def parque(d: date, hh: int, now: datetime) -> dict[str, Any]:
 
 
 def punta(d: date) -> dict[str, Any]:
-    """Potencia de punta SMEC del día: retiros (kW) de cada elemento en el intervalo de la punta."""
-    p = F.smec_potencia_punta(_dia_rango(d))
+    """Potencia de punta del día: la demanda por departamento en el intervalo de mayor demanda."""
+    p = F.hfd_potencia_punta(_dia_rango(d))
     if p["valor"] is None:
-        raise ValueError("SMEC sin datos para este día.")
+        raise ValueError("HFD sin datos para este día.")
     fh = datetime.fromisoformat(p["detalle"]["fecha_hora"])
-    i = (fh.hour * 60 + fh.minute) // 15 + 1
-    filas = [{"elemento": f["cod"] or f"id {f['id']}", "kw": float(f["kw"])} for f in query(f"""
-        SELECT c.id, o.codigo_objeto cod, c.potencia kw
-          FROM smec.sm_potencia_cen_intervalo c
-          JOIN {F._RET} r ON r.niv4 = c.id
-          LEFT JOIN objetos o ON o.id_objeto = c.id
-         WHERE c.fecha = TRUNC(:d) AND c.intervalo = :i
-         ORDER BY c.potencia DESC""", {"d": datetime.combine(d, datetime.min.time()), "i": i})]
-    return {"titulo": "Potencia de punta SMEC", "periodo": f"{_f(d)} {fh:%H:%M}",
-            "columnas": [{"key": "elemento", "label": "Elemento (retiro)"}, {"key": "kw", "label": "Retiro (kW)", "fmt": "exacto"}],
-            "filas": filas, "total": {"elemento": "Potencia de punta (kW)", "kw": p["detalle"]["kw"]},
-            "nota": f"Suma de los retiros (DIR = 1) del intervalo {i} ({fh:%H:%M}), el de mayor suma del día. En MW: "
-                    f"{p['valor']:,.3f}.",
-            "fuente": "SMEC oficial · smec.sm_potencia_cen_intervalo"}
+    return {**demanda(d, fh.hour * 4 + fh.minute // 15), "titulo": "Potencia de punta (demanda por departamento)"}
 
 
 def temperaturas(d: date) -> dict[str, Any]:
